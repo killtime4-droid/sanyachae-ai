@@ -22,11 +22,14 @@ export interface WhistleController {
   stop: () => void;
 }
 
+export type WhistleMode = 'continuous' | 'sos';
+
 /**
- * Starts an intermittent high-frequency rescue whistle (2850Hz <-> 3150Hz)
- * with a clear 0.8s ON / 0.45s OFF cadence for maximum outdoor carry distance.
+ * Starts an offline emergency high-frequency rescue whistle:
+ * - 'continuous': 2880~3150Hz intermittent warble (0.8s ON / 0.43s OFF)
+ * - 'sos': 2950Hz international SOS Morse rhythm (··· --- ···)
  */
-export function startEmergencyWhistle(): WhistleController | null {
+export function startEmergencyWhistle(mode: WhistleMode = 'continuous'): WhistleController | null {
   const ctx = createAudioContext();
   if (!ctx) return null;
 
@@ -98,7 +101,56 @@ export function startEmergencyWhistle(): WhistleController | null {
     }
   };
 
-  playPulse();
+  let sosStepIdx = 0;
+
+  const playSosStep = () => {
+    if (stopped) return;
+    const [lit, durationMs] = SOS_MORSE_STEPS[sosStepIdx];
+    sosStepIdx = (sosStepIdx + 1) % SOS_MORSE_STEPS.length;
+
+    stopTone();
+    if (lit) {
+      try {
+        if (ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const now = ctx.currentTime;
+        const durSec = durationMs / 1000;
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(2950, now);
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(0.85, now + 0.02);
+        gain.gain.setValueAtTime(0.85, now + Math.max(0.03, durSec - 0.025));
+        gain.gain.exponentialRampToValueAtTime(0.001, now + durSec);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+
+        activeOsc = osc;
+        activeGain = gain;
+
+        osc.start(now);
+        osc.stop(now + durSec + 0.01);
+      } catch {
+        stopTone();
+      }
+    }
+
+    timerId = window.setTimeout(() => {
+      stopTone();
+      if (!stopped) playSosStep();
+    }, durationMs);
+  };
+
+  if (mode === 'sos') {
+    playSosStep();
+  } else {
+    playPulse();
+  }
 
   return {
     stop: () => {

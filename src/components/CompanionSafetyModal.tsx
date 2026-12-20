@@ -19,6 +19,7 @@ import type { DataConnection, MediaConnection, Peer } from 'peerjs';
 import {
   SOS_MORSE_STEPS,
   WhistleController,
+  WhistleMode,
   playCompanionPingTone,
   startEmergencyWhistle,
 } from '../utils/emergencyAudio.ts';
@@ -42,15 +43,16 @@ interface ChatMessage {
   text: string;
   time: string;
   kind: 'chat' | 'ping' | 'system' | 'location';
-  coords?: { lat: string; lng: string };
+  coords?: { lat: string; lng: string; accuracyM?: number };
 }
 
 interface ChannelPacket {
-  type: 'chat' | 'ping' | 'location';
+  type: 'chat' | 'ping' | 'location' | 'hello';
   sender: string;
   text?: string;
   lat?: string;
   lng?: string;
+  accuracyM?: number;
   timestamp: number;
 }
 
@@ -66,12 +68,35 @@ function sanitizeChannelCode(raw: string): string {
 }
 
 const CHANNEL_PREFIX = 'sanyachae-ch-';
+const COMPANION_NICKNAME_STORAGE_KEY = 'sanyachae_companion_nickname_v1';
+
+function loadSavedNickname(): string {
+  try {
+    const saved = localStorage.getItem(COMPANION_NICKNAME_STORAGE_KEY);
+    if (saved && saved.trim()) return saved.trim().slice(0, 12);
+  } catch {
+    // ignore
+  }
+  return '산행자';
+}
+
+function saveNickname(value: string): void {
+  try {
+    const cleaned = value.trim().slice(0, 12);
+    if (cleaned) {
+      localStorage.setItem(COMPANION_NICKNAME_STORAGE_KEY, cleaned);
+    }
+  } catch {
+    // ignore
+  }
+}
 
 const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionSafetyModalProps>(
   ({ open, isOnline, recentResultSummary, onConnectionStateChange, onShowToast, onClose }, ref) => {
     const [activeSubTab, setActiveSubTab] = useState<'emergency' | 'channel'>('emergency');
 
     // 1) Offline Emergency Whistle & SOS Flash State
+    const [whistleMode, setWhistleMode] = useState<WhistleMode>('continuous');
     const [whistleActive, setWhistleActive] = useState<boolean>(false);
     const [sosActive, setSosActive] = useState<boolean>(false);
     const [sosLit, setSosLit] = useState<boolean>(false);
@@ -80,11 +105,13 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
 
     // 2) PeerJS P2P Companion Channel State (in-memory only, never persisted)
     const [channelCode, setChannelCode] = useState<string>('');
-    const [nickname, setNickname] = useState<string>('산행자');
+    const [nickname, setNickname] = useState<string>(() => loadSavedNickname());
     const [connectionState, setConnectionState] = useState<
       'idle' | 'connecting' | 'host' | 'guest' | 'disconnected'
     >('idle');
     const [connectedPeerCount, setConnectedPeerCount] = useState<number>(0);
+    const [peerNames, setPeerNames] = useState<string[]>([]);
+    const peerNameMapRef = useRef<Map<string, string>>(new Map());
     const [channelError, setChannelError] = useState<string | null>(null);
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [chatDraft, setChatDraft] = useState<string>('');
@@ -162,13 +189,25 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
         stopWhistle();
         return;
       }
-      const ctrl = startEmergencyWhistle();
+      const ctrl = startEmergencyWhistle(whistleMode);
       if (!ctrl) {
         onShowToast?.('이 브라우저에서 오디오 출력을 시작할 수 없습니다.');
         return;
       }
       whistleRef.current = ctrl;
       setWhistleActive(true);
+    };
+
+    const handleChangeWhistleMode = (nextMode: WhistleMode) => {
+      setWhistleMode(nextMode);
+      if (whistleActive) {
+        stopWhistle();
+        const ctrl = startEmergencyWhistle(nextMode);
+        if (ctrl) {
+          whistleRef.current = ctrl;
+          setWhistleActive(true);
+        }
+      }
     };
 
     const handleStopAllEmergency = () => {
@@ -226,6 +265,8 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
         }
       }
       connsRef.current = [];
+      peerNameMapRef.current.clear();
+      setPeerNames([]);
       if (peerRef.current) {
         try {
           peerRef.current.destroy();
@@ -301,16 +342,34 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
     };
 
     const registerDataConnection = (conn: DataConnection, isHostMode: boolean) => {
-      const syncCount = () => {
+      const syncPeers = () => {
         connsRef.current = connsRef.current.filter((c) => c.open);
+        const activeIds = new Set(connsRef.current.map((c) => c.peer));
+        for (const id of Array.from(peerNameMapRef.current.keys())) {
+          if (!activeIds.has(id)) {
+            peerNameMapRef.current.delete(id);
+          }
+        }
         setConnectedPeerCount(connsRef.current.length);
+        setPeerNames(Array.from(peerNameMapRef.current.values()));
       };
 
       conn.on('open', () => {
         if (!connsRef.current.some((c) => c.peer === conn.peer)) {
           connsRef.current.push(conn);
         }
-        syncCount();
+        syncPeers();
+        // Exchange nickname immediately on open
+        const myName = nickname.trim().slice(0, 12) || '산행자';
+        try {
+          conn.send({
+            type: 'hello',
+            sender: myName,
+            timestamp: Date.now(),
+          } satisfies ChannelPacket);
+        } catch {
+          // ignore
+        }
         appendMessage({
           sender: '시스템',
           text: isHostMode ? '동행자가 채널에 참여했습니다.' : '채널에 연결되었습니다.',
@@ -327,6 +386,17 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
           typeof packet.timestamp === 'number' ? packet.timestamp : Date.now()
         );
 
+        if (packet.type === 'hello') {
+          peerNameMapRef.current.set(conn.peer, senderName);
+          syncPeers();
+          return;
+        }
+
+        if (senderName && !peerNameMapRef.current.has(conn.peer)) {
+          peerNameMapRef.current.set(conn.peer, senderName);
+          syncPeers();
+        }
+
         if (packet.type === 'ping') {
           playCompanionPingTone();
           appendMessage({
@@ -342,13 +412,19 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
         ) {
           const lat = packet.lat.trim().slice(0, 14);
           const lng = packet.lng.trim().slice(0, 14);
+          const accuracyM =
+            typeof packet.accuracyM === 'number' &&
+            Number.isFinite(packet.accuracyM) &&
+            packet.accuracyM > 0
+              ? Math.round(packet.accuracyM)
+              : undefined;
           if (/^-?\d{1,2}\.\d+$/.test(lat) && /^-?\d{1,3}\.\d+$/.test(lng)) {
             appendMessage({
               sender: senderName,
-              text: `현재 위치 공유 (${lat}, ${lng})`,
+              text: `현재 위치 공유 (${lat}, ${lng}${accuracyM ? ` ±${accuracyM}m` : ''})`,
               time: timeStr,
               kind: 'location',
-              coords: { lat, lng },
+              coords: { lat, lng, accuracyM },
             });
           }
         } else if (packet.type === 'chat' && typeof packet.text === 'string' && packet.text.trim()) {
@@ -366,7 +442,7 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
       });
 
       conn.on('close', () => {
-        syncCount();
+        syncPeers();
         if (!isHostMode && !manualLeaveRef.current) {
           markDisconnected('호스트와의 연결이 끊겼습니다.');
         } else {
@@ -380,7 +456,7 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
       });
 
       conn.on('error', () => {
-        syncCount();
+        syncPeers();
       });
     };
 
@@ -541,6 +617,12 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
         (pos) => {
           const lat = pos.coords.latitude.toFixed(5);
           const lng = pos.coords.longitude.toFixed(5);
+          const accuracyM =
+            typeof pos.coords.accuracy === 'number' &&
+            Number.isFinite(pos.coords.accuracy) &&
+            pos.coords.accuracy > 0
+              ? Math.max(1, Math.round(pos.coords.accuracy))
+              : undefined;
           const sender = nickname.trim().slice(0, 12) || '산행자';
           const now = Date.now();
           const packet: ChannelPacket = {
@@ -548,18 +630,19 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
             sender,
             lat,
             lng,
+            accuracyM,
             timestamp: now,
           };
           broadcastPacket(packet);
           appendMessage({
             sender: `${sender} (나)`,
-            text: `현재 위치 공유 (${lat}, ${lng})`,
+            text: `현재 위치 공유 (${lat}, ${lng}${accuracyM ? ` ±${accuracyM}m` : ''})`,
             time: formatClockTime(now),
             kind: 'location',
-            coords: { lat, lng },
+            coords: { lat, lng, accuracyM },
           });
           setLocatingGps(false);
-          onShowToast?.('현재 좌표를 동행 채널에 전송했습니다.');
+          onShowToast?.('현재 좌표와 정확도를 동행 채널에 전송했습니다.');
         },
         () => {
           setGpsNotice('위치 권한이 거부되었거나 현재 좌표를 가져오지 못했습니다.');
@@ -744,7 +827,7 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
               <div className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-4">
                 {activeSubTab === 'emergency' ? (
                   <>
-                    {/* 1. High-Frequency Whistle */}
+                    {/* 1. High-Frequency Whistle (Continuous / SOS Pattern) */}
                     <div className="pb-4 border-b border-[var(--border-hairline)] flex flex-col gap-3">
                       <div className="flex items-center justify-between gap-2">
                         <div>
@@ -752,7 +835,9 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                             비상 호각 신호음
                           </h3>
                           <p className="text-xs text-[var(--text-secondary)] mt-0.5 tabular-nums">
-                            2880~3150 Hz 간헐적 고주파 · 100% 오프라인 동작
+                            {whistleMode === 'sos'
+                              ? '2950 Hz 국제 조난 SOS(··· --- ···) 리듬 · 오프라인'
+                              : '2880~3150 Hz 간헐적 고주파 · 100% 오프라인 동작'}
                           </p>
                         </div>
                         <span
@@ -763,6 +848,34 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                         >
                           {whistleActive ? '송출 중' : '대기'}
                         </span>
+                      </div>
+
+                      {/* 1px Underline 2-Mode Switch */}
+                      <div className="flex items-center gap-5 border-b border-[var(--border-hairline)] text-xs">
+                        <button
+                          type="button"
+                          onClick={() => handleChangeWhistleMode('continuous')}
+                          aria-pressed={whistleMode === 'continuous'}
+                          className={`min-h-[44px] -mb-px border-b-2 transition whitespace-nowrap ${
+                            whistleMode === 'continuous'
+                              ? 'border-[var(--accent)] text-[var(--accent)]'
+                              : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          연속 고주파
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleChangeWhistleMode('sos')}
+                          aria-pressed={whistleMode === 'sos'}
+                          className={`min-h-[44px] -mb-px border-b-2 transition whitespace-nowrap ${
+                            whistleMode === 'sos'
+                              ? 'border-[var(--accent)] text-[var(--accent)]'
+                              : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          SOS 패턴(··· --- ···)
+                        </button>
                       </div>
 
                       <button
@@ -777,12 +890,14 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                         {whistleActive ? (
                           <>
                             <Square className="w-4 h-4 fill-current" />
-                            <span>비상 호각 정지</span>
+                            <span>정지</span>
                           </>
                         ) : (
                           <>
                             <Volume2 className="w-4 h-4" />
-                            <span>비상 호각 켜기</span>
+                            <span>
+                              {whistleMode === 'sos' ? 'SOS 패턴 호각 켜기' : '비상 호각 켜기'}
+                            </span>
                           </>
                         )}
                       </button>
@@ -856,7 +971,11 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                             <input
                               type="text"
                               value={nickname}
-                              onChange={(e) => setNickname(e.target.value.slice(0, 12))}
+                              onChange={(e) => {
+                                const next = e.target.value.slice(0, 12);
+                                setNickname(next);
+                                saveNickname(next);
+                              }}
                               placeholder="산행자"
                               maxLength={12}
                               disabled={connectionState === 'connecting'}
@@ -923,21 +1042,31 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                             </div>
                           </div>
                         ) : (
-                          /* Connected Status Bar */
-                          <div className="pb-2.5 border-b border-[var(--border-hairline)] flex items-center justify-between gap-2 text-xs">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <Radio className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-                              <span className="text-[var(--text-primary)] tabular-nums truncate">
-                                코드 {channelCode} · {connectionState === 'host' ? '호스트' : '참여자'} · 연결 {connectedPeerCount}명
+                          /* Connected Status Bar + 1-Line Peer Summary Caption */
+                          <div className="border-b border-[var(--border-hairline)] flex flex-col">
+                            <div className="pb-2 flex items-center justify-between gap-2 text-xs">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <Radio className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                                <span className="text-[var(--text-primary)] tabular-nums truncate">
+                                  코드 {channelCode} · {connectionState === 'host' ? '호스트' : '참여자'}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleLeaveRoom(false)}
+                                className="min-h-[36px] px-2 text-[11px] text-[var(--safe-toxic)] hover:opacity-80 shrink-0 transition"
+                              >
+                                방 나가기
+                              </button>
+                            </div>
+                            <div className="py-1.5 border-t border-[var(--border-hairline)] flex items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">
+                              <span className="truncate">
+                                연결됨 · {peerNames.length > 0 ? peerNames.join(', ') : '상대방 대기 중'}
+                              </span>
+                              <span className="tabular-nums shrink-0 whitespace-nowrap">
+                                참여 {connectedPeerCount + 1}명
                               </span>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => handleLeaveRoom(false)}
-                              className="min-h-[36px] px-2 text-[11px] text-[var(--safe-toxic)] hover:opacity-80 shrink-0 transition"
-                            >
-                              방 나가기
-                            </button>
                           </div>
                         )}
 
@@ -1040,14 +1169,15 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                                   <div className="flex items-center justify-between gap-2 flex-wrap">
                                     <span className="tabular-nums text-[var(--text-primary)] text-[11px]">
                                       {m.coords.lat}, {m.coords.lng}
+                                      {m.coords.accuracyM ? ` (±${m.coords.accuracyM}m)` : ''}
                                     </span>
                                     <a
                                       href={`https://maps.google.com/?q=${m.coords.lat},${m.coords.lng}`}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="text-[11px] text-[var(--accent)] hover:opacity-80 inline-flex items-center gap-1 transition"
+                                      className="text-[11px] text-[var(--accent)] hover:opacity-80 inline-flex items-center gap-1 transition shrink-0"
                                     >
-                                      <span>지도 열기</span>
+                                      <span>지도에서 보기</span>
                                       <ExternalLink className="w-3 h-3" />
                                     </a>
                                   </div>
