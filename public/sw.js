@@ -4,7 +4,7 @@
  * - AI API requests (/api/*, Gemini endpoints) & non-GET requests: Strictly Network-Only
  */
 
-const CACHE_NAME = 'sanyachae-static-v2';
+const CACHE_NAME = 'sanyachae-static-v3-constellation-2';
 const APP_SHELL_URLS = ['./', './index.html', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -75,22 +75,21 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 4. Navigation requests: Cache-First with offline app-shell fallback
+  // 4. Navigation requests: Network-First so new GitHub Pages deploys apply immediately,
+  //    falling back to cached './index.html' when offline in mountain dead zones.
   if (request.mode === 'navigate') {
     event.respondWith(
-      caches.match('/index.html').then((cached) => {
-        const networkFetch = fetch(request)
-          .then((networkResponse) => {
-            if (networkResponse && networkResponse.status === 200) {
-              const cloned = networkResponse.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', cloned));
-            }
-            return networkResponse;
-          })
-          .catch(() => cached);
-
-        return cached || networkFetch;
-      })
+      fetch(request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const cloned = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', cloned));
+          }
+          return networkResponse;
+        })
+        .catch(() =>
+          caches.match('./index.html').then((cached) => cached || caches.match('./'))
+        )
     );
   }
 });

@@ -1184,7 +1184,9 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
           <div className="px-5 py-3 flex flex-col gap-1">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[var(--text-primary)] truncate">
-                산야채-ai · Field Guide v4.0 (군림 50차)
+                {en
+                  ? 'Sanyachae AI · Field Guide v5.2 (Constellation 2)'
+                  : '산야채-ai · Field Guide v5.2 (성좌 2차)'}
               </span>
               <button
                 type="button"
