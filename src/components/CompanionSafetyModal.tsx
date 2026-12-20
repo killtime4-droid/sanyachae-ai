@@ -1,9 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import {
   Bell,
+  ExternalLink,
+  MapPin,
   Mic,
   MicOff,
   Radio,
+  RefreshCw,
   Send,
   Share2,
   Square,
@@ -20,9 +23,15 @@ import {
   startEmergencyWhistle,
 } from '../utils/emergencyAudio.ts';
 
+export interface CompanionChannelHandle {
+  sendExternalSummary: (summary: string) => boolean;
+}
+
 export interface CompanionSafetyModalProps {
+  open: boolean;
   isOnline: boolean;
   recentResultSummary?: string | null;
+  onConnectionStateChange?: (connected: boolean, peerCount: number) => void;
   onShowToast?: (msg: string) => void;
   onClose: () => void;
 }
@@ -32,13 +41,16 @@ interface ChatMessage {
   sender: string;
   text: string;
   time: string;
-  kind: 'chat' | 'ping' | 'system';
+  kind: 'chat' | 'ping' | 'system' | 'location';
+  coords?: { lat: string; lng: string };
 }
 
 interface ChannelPacket {
-  type: 'chat' | 'ping';
+  type: 'chat' | 'ping' | 'location';
   sender: string;
   text?: string;
+  lat?: string;
+  lng?: string;
   timestamp: number;
 }
 
@@ -55,836 +67,1036 @@ function sanitizeChannelCode(raw: string): string {
 
 const CHANNEL_PREFIX = 'sanyachae-ch-';
 
-const CompanionSafetyModal: React.FC<CompanionSafetyModalProps> = ({
-  isOnline,
-  recentResultSummary,
-  onShowToast,
-  onClose,
-}) => {
-  const [activeSubTab, setActiveSubTab] = useState<'emergency' | 'channel'>('emergency');
+const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionSafetyModalProps>(
+  ({ open, isOnline, recentResultSummary, onConnectionStateChange, onShowToast, onClose }, ref) => {
+    const [activeSubTab, setActiveSubTab] = useState<'emergency' | 'channel'>('emergency');
 
-  // 1) Offline Emergency Whistle & SOS Flash State
-  const [whistleActive, setWhistleActive] = useState<boolean>(false);
-  const [sosActive, setSosActive] = useState<boolean>(false);
-  const [sosLit, setSosLit] = useState<boolean>(false);
-  const whistleRef = useRef<WhistleController | null>(null);
-  const sosTimerRef = useRef<number | null>(null);
+    // 1) Offline Emergency Whistle & SOS Flash State
+    const [whistleActive, setWhistleActive] = useState<boolean>(false);
+    const [sosActive, setSosActive] = useState<boolean>(false);
+    const [sosLit, setSosLit] = useState<boolean>(false);
+    const whistleRef = useRef<WhistleController | null>(null);
+    const sosTimerRef = useRef<number | null>(null);
 
-  // 2) PeerJS P2P Companion Channel State (in-memory only, never persisted)
-  const [channelCode, setChannelCode] = useState<string>('');
-  const [nickname, setNickname] = useState<string>('산행자');
-  const [connectionState, setConnectionState] = useState<
-    'idle' | 'connecting' | 'host' | 'guest'
-  >('idle');
-  const [connectedPeerCount, setConnectedPeerCount] = useState<number>(0);
-  const [channelError, setChannelError] = useState<string | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [chatDraft, setChatDraft] = useState<string>('');
-  const [voiceActive, setVoiceActive] = useState<boolean>(false);
-  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+    // 2) PeerJS P2P Companion Channel State (in-memory only, never persisted)
+    const [channelCode, setChannelCode] = useState<string>('');
+    const [nickname, setNickname] = useState<string>('산행자');
+    const [connectionState, setConnectionState] = useState<
+      'idle' | 'connecting' | 'host' | 'guest' | 'disconnected'
+    >('idle');
+    const [connectedPeerCount, setConnectedPeerCount] = useState<number>(0);
+    const [channelError, setChannelError] = useState<string | null>(null);
+    const [messages, setMessages] = useState<ChatMessage[]>([]);
+    const [chatDraft, setChatDraft] = useState<string>('');
+    const [voiceActive, setVoiceActive] = useState<boolean>(false);
+    const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+    const [locatingGps, setLocatingGps] = useState<boolean>(false);
+    const [gpsNotice, setGpsNotice] = useState<string | null>(null);
 
-  const peerRef = useRef<Peer | null>(null);
-  const connsRef = useRef<DataConnection[]>([]);
-  const mediaConnsRef = useRef<MediaConnection[]>([]);
-  const localStreamRef = useRef<MediaStream | null>(null);
-  const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
-  const chatScrollRef = useRef<HTMLDivElement | null>(null);
+    const peerRef = useRef<Peer | null>(null);
+    const connsRef = useRef<DataConnection[]>([]);
+    const mediaConnsRef = useRef<MediaConnection[]>([]);
+    const localStreamRef = useRef<MediaStream | null>(null);
+    const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
+    const chatScrollRef = useRef<HTMLDivElement | null>(null);
+    const lastSessionRef = useRef<{ mode: 'host' | 'guest'; code: string } | null>(null);
+    const manualLeaveRef = useRef<boolean>(false);
 
-  // Auto-scroll chat feed
-  useEffect(() => {
-    if (chatScrollRef.current) {
-      chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
-    }
-  }, [messages]);
+    // Notify parent whenever live channel connection state changes
+    useEffect(() => {
+      const isLive = connectionState === 'host' || connectionState === 'guest';
+      onConnectionStateChange?.(isLive, connectedPeerCount);
+    }, [connectionState, connectedPeerCount, onConnectionStateChange]);
 
-  // SOS Morse flash loop (··· --- ···)
-  useEffect(() => {
-    if (!sosActive) {
-      if (sosTimerRef.current !== null) {
-        window.clearTimeout(sosTimerRef.current);
-        sosTimerRef.current = null;
+    // Auto-scroll chat feed
+    useEffect(() => {
+      if (chatScrollRef.current) {
+        chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
       }
-      setSosLit(false);
-      return;
-    }
+    }, [messages, open]);
 
-    let stepIdx = 0;
-    let cancelled = false;
+    // SOS Morse flash loop (··· --- ···)
+    useEffect(() => {
+      if (!sosActive) {
+        if (sosTimerRef.current !== null) {
+          window.clearTimeout(sosTimerRef.current);
+          sosTimerRef.current = null;
+        }
+        setSosLit(false);
+        return;
+      }
 
-    const runStep = () => {
-      if (cancelled) return;
-      const [lit, duration] = SOS_MORSE_STEPS[stepIdx];
-      setSosLit(lit);
-      stepIdx = (stepIdx + 1) % SOS_MORSE_STEPS.length;
-      sosTimerRef.current = window.setTimeout(runStep, duration);
+      let stepIdx = 0;
+      let cancelled = false;
+
+      const runStep = () => {
+        if (cancelled) return;
+        const [lit, duration] = SOS_MORSE_STEPS[stepIdx];
+        setSosLit(lit);
+        stepIdx = (stepIdx + 1) % SOS_MORSE_STEPS.length;
+        sosTimerRef.current = window.setTimeout(runStep, duration);
+      };
+
+      runStep();
+
+      return () => {
+        cancelled = true;
+        if (sosTimerRef.current !== null) {
+          window.clearTimeout(sosTimerRef.current);
+          sosTimerRef.current = null;
+        }
+        setSosLit(false);
+      };
+    }, [sosActive]);
+
+    const stopWhistle = () => {
+      if (whistleRef.current) {
+        whistleRef.current.stop();
+        whistleRef.current = null;
+      }
+      setWhistleActive(false);
     };
 
-    runStep();
-
-    return () => {
-      cancelled = true;
-      if (sosTimerRef.current !== null) {
-        window.clearTimeout(sosTimerRef.current);
-        sosTimerRef.current = null;
+    const handleToggleWhistle = () => {
+      if (whistleActive) {
+        stopWhistle();
+        return;
       }
-      setSosLit(false);
+      const ctrl = startEmergencyWhistle();
+      if (!ctrl) {
+        onShowToast?.('이 브라우저에서 오디오 출력을 시작할 수 없습니다.');
+        return;
+      }
+      whistleRef.current = ctrl;
+      setWhistleActive(true);
     };
-  }, [sosActive]);
 
-  const stopWhistle = () => {
-    if (whistleRef.current) {
-      whistleRef.current.stop();
-      whistleRef.current = null;
-    }
-    setWhistleActive(false);
-  };
-
-  const handleToggleWhistle = () => {
-    if (whistleActive) {
+    const handleStopAllEmergency = () => {
       stopWhistle();
-      return;
-    }
-    const ctrl = startEmergencyWhistle();
-    if (!ctrl) {
-      onShowToast?.('이 브라우저에서 오디오 출력을 시작할 수 없습니다.');
-      return;
-    }
-    whistleRef.current = ctrl;
-    setWhistleActive(true);
-  };
-
-  const handleStopAllEmergency = () => {
-    stopWhistle();
-    setSosActive(false);
-  };
-
-  const appendMessage = (msg: Omit<ChatMessage, 'id'>) => {
-    setMessages((prev) => [
-      ...prev.slice(-79),
-      {
-        ...msg,
-        id: `m_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      },
-    ]);
-  };
-
-  const stopVoiceStream = () => {
-    for (const mc of mediaConnsRef.current) {
-      try {
-        mc.close();
-      } catch {
-        // ignore
-      }
-    }
-    mediaConnsRef.current = [];
-    if (localStreamRef.current) {
-      localStreamRef.current.getTracks().forEach((track) => track.stop());
-      localStreamRef.current = null;
-    }
-    if (remoteAudioRef.current) {
-      remoteAudioRef.current.srcObject = null;
-    }
-    setVoiceActive(false);
-  };
-
-  const disconnectChannel = (silent = false) => {
-    stopVoiceStream();
-    for (const conn of connsRef.current) {
-      try {
-        conn.close();
-      } catch {
-        // ignore
-      }
-    }
-    connsRef.current = [];
-    if (peerRef.current) {
-      try {
-        peerRef.current.destroy();
-      } catch {
-        // ignore
-      }
-      peerRef.current = null;
-    }
-    setConnectedPeerCount(0);
-    setConnectionState('idle');
-    setVoiceNotice(null);
-    if (!silent) {
-      appendMessage({
-        sender: '시스템',
-        text: '동행 채널 연결이 종료되었습니다.',
-        time: formatClockTime(Date.now()),
-        kind: 'system',
-      });
-    }
-  };
-
-  // Full cleanup on unmount
-  useEffect(() => {
-    return () => {
-      stopWhistle();
-      if (sosTimerRef.current !== null) {
-        window.clearTimeout(sosTimerRef.current);
-      }
-      disconnectChannel(true);
+      setSosActive(false);
     };
-  }, []);
 
-  // Automatically disconnect P2P if device goes offline
-  useEffect(() => {
-    if (!isOnline && connectionState !== 'idle') {
-      disconnectChannel(true);
-      setChannelError('네트워크 연결이 끊겨 동행 채널이 종료되었습니다.');
-    }
-  }, [isOnline, connectionState]);
+    const appendMessage = (msg: Omit<ChatMessage, 'id'>) => {
+      setMessages((prev) => [
+        ...prev.slice(-79),
+        {
+          ...msg,
+          id: `m_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        },
+      ]);
+    };
 
-  const broadcastPacket = (packet: ChannelPacket, excludePeerId?: string) => {
-    for (const conn of connsRef.current) {
-      if (excludePeerId && conn.peer === excludePeerId) continue;
-      if (conn.open) {
+    const releaseAudioAndMicResources = () => {
+      for (const mc of mediaConnsRef.current) {
         try {
-          conn.send(packet);
+          mc.close();
         } catch {
           // ignore
         }
       }
-    }
-  };
-
-  const registerDataConnection = (conn: DataConnection, isHostMode: boolean) => {
-    const syncCount = () => {
-      connsRef.current = connsRef.current.filter((c) => c.open);
-      setConnectedPeerCount(connsRef.current.length);
+      mediaConnsRef.current = [];
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach((track) => {
+          try {
+            track.stop();
+          } catch {
+            // ignore
+          }
+        });
+        localStreamRef.current = null;
+      }
+      if (remoteAudioRef.current) {
+        try {
+          remoteAudioRef.current.pause();
+          remoteAudioRef.current.srcObject = null;
+        } catch {
+          // ignore
+        }
+      }
+      setVoiceActive(false);
     };
 
-    conn.on('open', () => {
-      if (!connsRef.current.some((c) => c.peer === conn.peer)) {
-        connsRef.current.push(conn);
-      }
-      syncCount();
-      appendMessage({
-        sender: '시스템',
-        text: isHostMode ? '동행자가 채널에 참여했습니다.' : '채널에 연결되었습니다.',
-        time: formatClockTime(Date.now()),
-        kind: 'system',
-      });
-    });
-
-    conn.on('data', (raw: unknown) => {
-      const packet = raw as ChannelPacket;
-      if (!packet || typeof packet !== 'object') return;
-      const senderName = String(packet.sender || '동행자').slice(0, 16);
-      const timeStr = formatClockTime(
-        typeof packet.timestamp === 'number' ? packet.timestamp : Date.now()
-      );
-
-      if (packet.type === 'ping') {
-        playCompanionPingTone();
-        appendMessage({
-          sender: senderName,
-          text: '호출 신호음을 보냈습니다.',
-          time: timeStr,
-          kind: 'ping',
-        });
-      } else if (packet.type === 'chat' && typeof packet.text === 'string' && packet.text.trim()) {
-        appendMessage({
-          sender: senderName,
-          text: packet.text.trim().slice(0, 200),
-          time: timeStr,
-          kind: 'chat',
-        });
-      }
-
-      // Host relays messages to all other connected guests
-      if (isHostMode) {
-        broadcastPacket(packet, conn.peer);
-      }
-    });
-
-    conn.on('close', () => {
-      syncCount();
-      appendMessage({
-        sender: '시스템',
-        text: '상대방과의 연결이 종료되었습니다.',
-        time: formatClockTime(Date.now()),
-        kind: 'system',
-      });
-    });
-
-    conn.on('error', () => {
-      syncCount();
-    });
-  };
-
-  const attachIncomingVoiceHandler = (peer: Peer) => {
-    peer.on('call', async (call: MediaConnection) => {
-      try {
-        let stream = localStreamRef.current;
-        if (!stream && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          localStreamRef.current = stream;
-          setVoiceActive(true);
+    const teardownPeerAndConnections = () => {
+      releaseAudioAndMicResources();
+      for (const conn of connsRef.current) {
+        try {
+          conn.close();
+        } catch {
+          // ignore
         }
-        call.answer(stream || undefined);
-        mediaConnsRef.current.push(call);
-        call.on('stream', (remoteStream) => {
-          if (remoteAudioRef.current) {
-            remoteAudioRef.current.srcObject = remoteStream;
-            remoteAudioRef.current.play().catch(() => {});
-          }
-          setVoiceNotice('음성 무전(PTT)이 연결되었습니다.');
-        });
-        call.on('close', () => {
-          mediaConnsRef.current = mediaConnsRef.current.filter((m) => m !== call);
-        });
-      } catch {
-        setVoiceNotice('마이크 권한이 없어 음성 수신 연결에 실패했습니다.');
       }
-    });
-  };
+      connsRef.current = [];
+      if (peerRef.current) {
+        try {
+          peerRef.current.destroy();
+        } catch {
+          // ignore
+        }
+        peerRef.current = null;
+      }
+      setConnectedPeerCount(0);
+    };
 
-  const handleStartChannel = async (mode: 'host' | 'guest') => {
-    if (!isOnline) {
-      setChannelError('인터넷 연결 시 동행 채널을 사용할 수 있습니다.');
-      return;
-    }
-    const cleanCode = sanitizeChannelCode(channelCode);
-    if (cleanCode.length < 4) {
-      setChannelError('채널 코드는 영문/숫자 4~8자로 입력해 주세요.');
-      return;
-    }
-    setChannelCode(cleanCode);
-    setChannelError(null);
-    setVoiceNotice(null);
-    disconnectChannel(true);
-    setConnectionState('connecting');
+    const handleLeaveRoom = (silent = false) => {
+      manualLeaveRef.current = true;
+      lastSessionRef.current = null;
+      teardownPeerAndConnections();
+      setConnectionState('idle');
+      setVoiceNotice(null);
+      setGpsNotice(null);
+      setChannelError(null);
+      if (!silent) {
+        appendMessage({
+          sender: '시스템',
+          text: '동행 채널 방에서 나갔습니다.',
+          time: formatClockTime(Date.now()),
+          kind: 'system',
+        });
+      }
+    };
 
-    try {
-      const { default: PeerCtor } = await import('peerjs');
-      const hostPeerId = `${CHANNEL_PREFIX}${cleanCode}`;
-      const peer = mode === 'host' ? new PeerCtor(hostPeerId) : new PeerCtor();
-      peerRef.current = peer;
-      attachIncomingVoiceHandler(peer);
+    const markDisconnected = (reasonText?: string) => {
+      teardownPeerAndConnections();
+      setConnectionState('disconnected');
+      setVoiceNotice(null);
+      if (reasonText) {
+        appendMessage({
+          sender: '시스템',
+          text: reasonText,
+          time: formatClockTime(Date.now()),
+          kind: 'system',
+        });
+      }
+    };
 
-      peer.on('open', () => {
-        if (mode === 'host') {
-          setConnectionState('host');
+    // Full resource cleanup on component unmount
+    useEffect(() => {
+      return () => {
+        stopWhistle();
+        if (sosTimerRef.current !== null) {
+          window.clearTimeout(sosTimerRef.current);
+        }
+        teardownPeerAndConnections();
+      };
+    }, []);
+
+    // Handle sudden network loss gracefully (preserve reconnect info)
+    useEffect(() => {
+      if (!isOnline && (connectionState === 'host' || connectionState === 'guest')) {
+        markDisconnected('네트워크가 일시 단절되어 연결이 끊겼습니다.');
+      }
+    }, [isOnline, connectionState]);
+
+    const broadcastPacket = (packet: ChannelPacket, excludePeerId?: string) => {
+      for (const conn of connsRef.current) {
+        if (excludePeerId && conn.peer === excludePeerId) continue;
+        if (conn.open) {
+          try {
+            conn.send(packet);
+          } catch {
+            // ignore
+          }
+        }
+      }
+    };
+
+    const registerDataConnection = (conn: DataConnection, isHostMode: boolean) => {
+      const syncCount = () => {
+        connsRef.current = connsRef.current.filter((c) => c.open);
+        setConnectedPeerCount(connsRef.current.length);
+      };
+
+      conn.on('open', () => {
+        if (!connsRef.current.some((c) => c.peer === conn.peer)) {
+          connsRef.current.push(conn);
+        }
+        syncCount();
+        appendMessage({
+          sender: '시스템',
+          text: isHostMode ? '동행자가 채널에 참여했습니다.' : '채널에 연결되었습니다.',
+          time: formatClockTime(Date.now()),
+          kind: 'system',
+        });
+      });
+
+      conn.on('data', (raw: unknown) => {
+        const packet = raw as ChannelPacket;
+        if (!packet || typeof packet !== 'object') return;
+        const senderName = String(packet.sender || '동행자').slice(0, 16);
+        const timeStr = formatClockTime(
+          typeof packet.timestamp === 'number' ? packet.timestamp : Date.now()
+        );
+
+        if (packet.type === 'ping') {
+          playCompanionPingTone();
+          appendMessage({
+            sender: senderName,
+            text: '호출 신호음을 보냈습니다.',
+            time: timeStr,
+            kind: 'ping',
+          });
+        } else if (
+          packet.type === 'location' &&
+          typeof packet.lat === 'string' &&
+          typeof packet.lng === 'string'
+        ) {
+          const lat = packet.lat.trim().slice(0, 14);
+          const lng = packet.lng.trim().slice(0, 14);
+          if (/^-?\d{1,2}\.\d+$/.test(lat) && /^-?\d{1,3}\.\d+$/.test(lng)) {
+            appendMessage({
+              sender: senderName,
+              text: `현재 위치 공유 (${lat}, ${lng})`,
+              time: timeStr,
+              kind: 'location',
+              coords: { lat, lng },
+            });
+          }
+        } else if (packet.type === 'chat' && typeof packet.text === 'string' && packet.text.trim()) {
+          appendMessage({
+            sender: senderName,
+            text: packet.text.trim().slice(0, 220),
+            time: timeStr,
+            kind: 'chat',
+          });
+        }
+
+        if (isHostMode) {
+          broadcastPacket(packet, conn.peer);
+        }
+      });
+
+      conn.on('close', () => {
+        syncCount();
+        if (!isHostMode && !manualLeaveRef.current) {
+          markDisconnected('호스트와의 연결이 끊겼습니다.');
+        } else {
           appendMessage({
             sender: '시스템',
-            text: `채널 ${cleanCode} 방을 열었습니다. 일행에게 코드를 알려주세요.`,
+            text: '동행자 1명의 연결이 종료되었습니다.',
             time: formatClockTime(Date.now()),
             kind: 'system',
           });
-        } else {
-          const conn = peer.connect(hostPeerId, { reliable: true });
-          registerDataConnection(conn, false);
-          setConnectionState('guest');
         }
       });
 
-      if (mode === 'host') {
-        peer.on('connection', (conn) => {
-          registerDataConnection(conn, true);
-        });
+      conn.on('error', () => {
+        syncCount();
+      });
+    };
+
+    const attachIncomingVoiceHandler = (peer: Peer) => {
+      peer.on('call', async (call: MediaConnection) => {
+        try {
+          let stream = localStreamRef.current;
+          if (!stream && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            localStreamRef.current = stream;
+            setVoiceActive(true);
+          }
+          call.answer(stream || undefined);
+          mediaConnsRef.current.push(call);
+          call.on('stream', (remoteStream) => {
+            if (remoteAudioRef.current) {
+              remoteAudioRef.current.srcObject = remoteStream;
+              remoteAudioRef.current.play().catch(() => {});
+            }
+            setVoiceNotice('음성 무전(PTT)이 연결되었습니다.');
+          });
+          call.on('close', () => {
+            mediaConnsRef.current = mediaConnsRef.current.filter((m) => m !== call);
+          });
+        } catch {
+          setVoiceNotice('마이크 권한이 없어 음성 수신 연결에 실패했습니다.');
+        }
+      });
+    };
+
+    const handleStartChannel = async (mode: 'host' | 'guest', overrideCode?: string) => {
+      if (!isOnline) {
+        setChannelError('인터넷 연결 시 동행 채널을 사용할 수 있습니다.');
+        return;
       }
+      const cleanCode = sanitizeChannelCode(overrideCode ?? channelCode);
+      if (cleanCode.length < 4) {
+        setChannelError('채널 코드는 영문/숫자 4~8자로 입력해 주세요.');
+        return;
+      }
+      manualLeaveRef.current = false;
+      lastSessionRef.current = { mode, code: cleanCode };
+      setChannelCode(cleanCode);
+      setChannelError(null);
+      setVoiceNotice(null);
+      setGpsNotice(null);
+      teardownPeerAndConnections();
+      setConnectionState('connecting');
 
-      peer.on('error', (err: any) => {
-        const type = err?.type || '';
-        if (type === 'unavailable-id') {
-          setChannelError('이미 사용 중인 채널 코드입니다. 다른 코드를 입력하거나 [참여하기]를 눌러주세요.');
-        } else if (type === 'peer-unavailable') {
-          setChannelError('해당 채널 코드의 호스트를 찾을 수 없습니다. 코드를 다시 확인해 주세요.');
-        } else {
-          setChannelError('P2P 신호 서버 연결에 실패했습니다. 잠시 후 다시 시도해 주세요.');
-        }
-        disconnectChannel(true);
-      });
-    } catch {
-      setChannelError('P2P 모듈을 불러오지 못했습니다. 네트워크 상태를 확인해 주세요.');
-      disconnectChannel(true);
-    }
-  };
+      try {
+        const { default: PeerCtor } = await import('peerjs');
+        const hostPeerId = `${CHANNEL_PREFIX}${cleanCode}`;
+        const peer = mode === 'host' ? new PeerCtor(hostPeerId) : new PeerCtor();
+        peerRef.current = peer;
+        attachIncomingVoiceHandler(peer);
 
-  const handleSendChat = (overrideText?: string) => {
-    const text = (overrideText ?? chatDraft).trim();
-    if (!text) return;
-    if (connectionState !== 'host' && connectionState !== 'guest') return;
-    const sender = nickname.trim().slice(0, 12) || '산행자';
-    const now = Date.now();
-    const packet: ChannelPacket = {
-      type: 'chat',
-      sender,
-      text: text.slice(0, 200),
-      timestamp: now,
-    };
-    broadcastPacket(packet);
-    appendMessage({
-      sender: `${sender} (나)`,
-      text: packet.text!,
-      time: formatClockTime(now),
-      kind: 'chat',
-    });
-    if (!overrideText) {
-      setChatDraft('');
-    }
-  };
-
-  const handleSendPing = () => {
-    if (connectionState !== 'host' && connectionState !== 'guest') return;
-    if (connectedPeerCount === 0) {
-      onShowToast?.('연결된 동행자가 없습니다. 일행 참여 후 호출해 주세요.');
-      return;
-    }
-    const sender = nickname.trim().slice(0, 12) || '산행자';
-    const now = Date.now();
-    const packet: ChannelPacket = {
-      type: 'ping',
-      sender,
-      timestamp: now,
-    };
-    broadcastPacket(packet);
-    appendMessage({
-      sender: `${sender} (나)`,
-      text: '호출 신호음을 전송했습니다.',
-      time: formatClockTime(now),
-      kind: 'ping',
-    });
-    onShowToast?.('동행자에게 호출 신호음을 보냈습니다.');
-  };
-
-  const handleToggleVoicePtt = async () => {
-    if (voiceActive) {
-      stopVoiceStream();
-      setVoiceNotice('음성 무전(PTT) 연결을 해제했습니다.');
-      return;
-    }
-    if (connectedPeerCount === 0 || !peerRef.current) {
-      setVoiceNotice('동행자와 채널이 연결된 뒤 음성 무전을 켤 수 있습니다.');
-      return;
-    }
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-      setVoiceNotice('이 브라우저에서는 음성 무전(마이크)을 지원하지 않습니다.');
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      localStreamRef.current = stream;
-      setVoiceActive(true);
-      setVoiceNotice('음성 무전(PTT) 송수신 중입니다.');
-
-      for (const conn of connsRef.current) {
-        if (!conn.open) continue;
-        const call = peerRef.current.call(conn.peer, stream);
-        if (!call) continue;
-        mediaConnsRef.current.push(call);
-        call.on('stream', (remoteStream) => {
-          if (remoteAudioRef.current) {
-            remoteAudioRef.current.srcObject = remoteStream;
-            remoteAudioRef.current.play().catch(() => {});
+        peer.on('open', () => {
+          if (mode === 'host') {
+            setConnectionState('host');
+            appendMessage({
+              sender: '시스템',
+              text: `채널 ${cleanCode} 방을 열었습니다. 일행에게 코드를 알려주세요.`,
+              time: formatClockTime(Date.now()),
+              kind: 'system',
+            });
+          } else {
+            const conn = peer.connect(hostPeerId, { reliable: true });
+            registerDataConnection(conn, false);
+            setConnectionState('guest');
           }
         });
-        call.on('close', () => {
-          mediaConnsRef.current = mediaConnsRef.current.filter((m) => m !== call);
+
+        if (mode === 'host') {
+          peer.on('connection', (conn) => {
+            registerDataConnection(conn, true);
+          });
+        }
+
+        peer.on('disconnected', () => {
+          if (!manualLeaveRef.current) {
+            markDisconnected('신호 서버와의 연결이 끊겼습니다.');
+          }
         });
+
+        peer.on('error', (err: any) => {
+          const type = err?.type || '';
+          if (type === 'unavailable-id') {
+            setChannelError('이미 사용 중인 채널 코드입니다. 다른 코드를 입력하거나 [참여하기]를 눌러주세요.');
+            handleLeaveRoom(true);
+          } else if (type === 'peer-unavailable') {
+            setChannelError('해당 채널 코드의 호스트를 찾을 수 없습니다. 코드를 다시 확인해 주세요.');
+            handleLeaveRoom(true);
+          } else if (!manualLeaveRef.current && lastSessionRef.current) {
+            markDisconnected('네트워크 오류로 연결이 끊겼습니다.');
+          } else {
+            setChannelError('P2P 신호 서버 연결에 실패했습니다. 잠시 후 다시 시도해 주세요.');
+            handleLeaveRoom(true);
+          }
+        });
+      } catch {
+        setChannelError('P2P 모듈을 불러오지 못했습니다. 네트워크 상태를 확인해 주세요.');
+        handleLeaveRoom(true);
       }
-    } catch {
-      setVoiceNotice('마이크 권한이 거부되었거나 장치를 사용할 수 없습니다.');
-      stopVoiceStream();
-    }
-  };
+    };
 
-  return (
-    <>
-      {/* Fullscreen Night SOS Flash Overlay (··· --- ···) */}
-      {sosActive && (
-        <div
-          className="fixed inset-0 z-[70] flex flex-col items-center justify-between p-6 transition-colors duration-75"
-          style={{
-            backgroundColor: sosLit ? '#FFFFFF' : '#000000',
-            color: sosLit ? '#18181B' : '#F8FAFC',
-          }}
-          role="alertdialog"
-          aria-modal="true"
-          aria-label="야간 SOS 점멸 작동 중"
-        >
-          <div className="pt-8 text-center">
-            <p className="text-xs tracking-widest uppercase opacity-75">SOS SIGNAL</p>
-            <p className="text-2xl tabular-nums mt-1" style={{ fontWeight: 500 }}>
-              ··· --- ···
-            </p>
-          </div>
+    const handleReconnect = () => {
+      const prev = lastSessionRef.current;
+      if (!prev) {
+        setConnectionState('idle');
+        return;
+      }
+      handleStartChannel(prev.mode, prev.code);
+    };
 
-          <button
-            type="button"
-            onClick={handleStopAllEmergency}
-            className="w-full max-w-xs min-h-[56px] rounded-lg border-2 text-base transition active:scale-[0.98] safe-area-bottom"
-            style={{
-              backgroundColor: sosLit ? '#18181B' : '#FFFFFF',
-              color: sosLit ? '#FFFFFF' : '#18181B',
-              borderColor: sosLit ? '#18181B' : '#FFFFFF',
-              fontWeight: 500,
-            }}
-          >
-            정지
-          </button>
-        </div>
-      )}
+    const handleSendChat = (overrideText?: string): boolean => {
+      const text = (overrideText ?? chatDraft).trim();
+      if (!text) return false;
+      if (connectionState !== 'host' && connectionState !== 'guest') return false;
+      const sender = nickname.trim().slice(0, 12) || '산행자';
+      const now = Date.now();
+      const packet: ChannelPacket = {
+        type: 'chat',
+        sender,
+        text: text.slice(0, 220),
+        timestamp: now,
+      };
+      broadcastPacket(packet);
+      appendMessage({
+        sender: `${sender} (나)`,
+        text: packet.text!,
+        time: formatClockTime(now),
+        kind: 'chat',
+      });
+      if (!overrideText) {
+        setChatDraft('');
+      }
+      return true;
+    };
 
-      {/* Main Modal */}
-      <div
-        className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3 animate-fadeIn"
-        onClick={onClose}
-        role="dialog"
-        aria-modal="true"
-        aria-label="동행 안전 및 비상 신호"
-      >
+    useImperativeHandle(
+      ref,
+      () => ({
+        sendExternalSummary: (summary: string) => handleSendChat(summary),
+      }),
+      [connectionState, nickname]
+    );
+
+    const handleSendLocation = () => {
+      if (connectionState !== 'host' && connectionState !== 'guest') return;
+      if (locatingGps) return;
+      if (typeof navigator === 'undefined' || !navigator.geolocation) {
+        setGpsNotice('이 기기에서는 위치(GPS) 기능을 지원하지 않습니다.');
+        return;
+      }
+      setLocatingGps(true);
+      setGpsNotice(null);
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lat = pos.coords.latitude.toFixed(5);
+          const lng = pos.coords.longitude.toFixed(5);
+          const sender = nickname.trim().slice(0, 12) || '산행자';
+          const now = Date.now();
+          const packet: ChannelPacket = {
+            type: 'location',
+            sender,
+            lat,
+            lng,
+            timestamp: now,
+          };
+          broadcastPacket(packet);
+          appendMessage({
+            sender: `${sender} (나)`,
+            text: `현재 위치 공유 (${lat}, ${lng})`,
+            time: formatClockTime(now),
+            kind: 'location',
+            coords: { lat, lng },
+          });
+          setLocatingGps(false);
+          onShowToast?.('현재 좌표를 동행 채널에 전송했습니다.');
+        },
+        () => {
+          setGpsNotice('위치 권한이 거부되었거나 현재 좌표를 가져오지 못했습니다.');
+          setLocatingGps(false);
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 8000,
+          maximumAge: 30000,
+        }
+      );
+    };
+
+    const handleSendPing = () => {
+      if (connectionState !== 'host' && connectionState !== 'guest') return;
+      if (connectedPeerCount === 0) {
+        onShowToast?.('연결된 동행자가 없습니다. 일행 참여 후 호출해 주세요.');
+        return;
+      }
+      const sender = nickname.trim().slice(0, 12) || '산행자';
+      const now = Date.now();
+      const packet: ChannelPacket = {
+        type: 'ping',
+        sender,
+        timestamp: now,
+      };
+      broadcastPacket(packet);
+      appendMessage({
+        sender: `${sender} (나)`,
+        text: '호출 신호음을 전송했습니다.',
+        time: formatClockTime(now),
+        kind: 'ping',
+      });
+      onShowToast?.('동행자에게 호출 신호음을 보냈습니다.');
+    };
+
+    const handleToggleVoicePtt = async () => {
+      if (voiceActive) {
+        releaseAudioAndMicResources();
+        setVoiceNotice('음성 무전(PTT) 연결을 해제했습니다.');
+        return;
+      }
+      if (connectedPeerCount === 0 || !peerRef.current) {
+        setVoiceNotice('동행자와 채널이 연결된 뒤 음성 무전을 켤 수 있습니다.');
+        return;
+      }
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+        setVoiceNotice('이 브라우저에서는 음성 무전(마이크)을 지원하지 않습니다.');
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        localStreamRef.current = stream;
+        setVoiceActive(true);
+        setVoiceNotice('음성 무전(PTT) 송수신 중입니다.');
+
+        for (const conn of connsRef.current) {
+          if (!conn.open) continue;
+          const call = peerRef.current.call(conn.peer, stream);
+          if (!call) continue;
+          mediaConnsRef.current.push(call);
+          call.on('stream', (remoteStream) => {
+            if (remoteAudioRef.current) {
+              remoteAudioRef.current.srcObject = remoteStream;
+              remoteAudioRef.current.play().catch(() => {});
+            }
+          });
+          call.on('close', () => {
+            mediaConnsRef.current = mediaConnsRef.current.filter((m) => m !== call);
+          });
+        }
+      } catch {
+        setVoiceNotice('마이크 권한이 거부되었거나 장치를 사용할 수 없습니다.');
+        releaseAudioAndMicResources();
+      }
+    };
+
+    const isChannelLive = connectionState === 'host' || connectionState === 'guest';
+
+    return (
+      <>
         <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
 
-        <div
-          className="w-full max-w-md max-h-[90vh] bg-[var(--bg-canvas)] border border-[var(--border-hairline)] rounded-xl flex flex-col overflow-hidden"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {/* Header */}
-          <div className="px-4 py-3.5 border-b border-[var(--border-hairline)] flex items-center justify-between gap-2 shrink-0">
-            <div className="min-w-0">
-              <h2 className="text-[15px] text-[var(--text-primary)] truncate" style={{ fontWeight: 500 }}>
-                동행 안전 · 비상 신호
-              </h2>
-              <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 truncate">
-                오프라인 비상 호각 · SOS 점멸 · P2P 동행 채널
+        {/* Fullscreen Night SOS Flash Overlay (··· --- ···) */}
+        {sosActive && (
+          <div
+            className="fixed inset-0 z-[70] flex flex-col items-center justify-between p-6 transition-colors duration-75"
+            style={{
+              backgroundColor: sosLit ? '#FFFFFF' : '#000000',
+              color: sosLit ? '#18181B' : '#F8FAFC',
+            }}
+            role="alertdialog"
+            aria-modal="true"
+            aria-label="야간 SOS 점멸 작동 중"
+          >
+            <div className="pt-8 text-center">
+              <p className="text-xs tracking-widest uppercase opacity-75">SOS SIGNAL</p>
+              <p className="text-2xl tabular-nums mt-1" style={{ fontWeight: 500 }}>
+                ··· --- ···
               </p>
             </div>
+
             <button
               type="button"
-              onClick={onClose}
-              className="w-11 h-11 flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0 transition"
-              aria-label="닫기"
+              onClick={handleStopAllEmergency}
+              className="w-full max-w-xs min-h-[56px] rounded-lg border-2 text-base transition active:scale-[0.98] safe-area-bottom"
+              style={{
+                backgroundColor: sosLit ? '#18181B' : '#FFFFFF',
+                color: sosLit ? '#FFFFFF' : '#18181B',
+                borderColor: sosLit ? '#18181B' : '#FFFFFF',
+                fontWeight: 500,
+              }}
             >
-              <X className="w-4 h-4" />
+              정지
             </button>
           </div>
+        )}
 
-          {/* 1px Underline Sub-Tabs */}
-          <div className="px-4 flex items-center gap-6 border-b border-[var(--border-hairline)] text-[13px] shrink-0">
-            <button
-              type="button"
-              onClick={() => setActiveSubTab('emergency')}
-              className={`min-h-[44px] -mb-px border-b-2 transition whitespace-nowrap ${
-                activeSubTab === 'emergency'
-                  ? 'border-[var(--accent)] text-[var(--accent)]'
-                  : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
+        {/* Main Modal (kept mounted while channel is live so ResultCardView can send directly) */}
+        {open && (
+          <div
+            className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3 animate-fadeIn"
+            onClick={onClose}
+            role="dialog"
+            aria-modal="true"
+            aria-label="동행 안전 및 비상 신호"
+          >
+            <div
+              className="w-full max-w-md max-h-[90vh] bg-[var(--bg-canvas)] border border-[var(--border-hairline)] rounded-xl flex flex-col overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
             >
-              비상 호각 · SOS
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveSubTab('channel')}
-              className={`min-h-[44px] -mb-px border-b-2 transition whitespace-nowrap flex items-center gap-1.5 ${
-                activeSubTab === 'channel'
-                  ? 'border-[var(--accent)] text-[var(--accent)]'
-                  : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <span>동행 채널</span>
-              {connectionState !== 'idle' && (
-                <span className="text-[11px] tabular-nums">({connectedPeerCount})</span>
-              )}
-            </button>
-          </div>
-
-          {/* Body */}
-          <div className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-4">
-            {activeSubTab === 'emergency' ? (
-              <>
-                {/* 1. High-Frequency Whistle (Web Audio API, 100% Offline) */}
-                <div className="pb-4 border-b border-[var(--border-hairline)] flex flex-col gap-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <h3 className="text-[14px] text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
-                        비상 호각 신호음
-                      </h3>
-                      <p className="text-xs text-[var(--text-secondary)] mt-0.5 tabular-nums">
-                        2880~3150 Hz 간헐적 고주파 · 100% 오프라인 동작
-                      </p>
-                    </div>
-                    <span
-                      className="text-xs tabular-nums shrink-0"
-                      style={{
-                        color: whistleActive ? 'var(--safe-toxic)' : 'var(--text-secondary)',
-                      }}
-                    >
-                      {whistleActive ? '송출 중' : '대기'}
-                    </span>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleToggleWhistle}
-                    className={`w-full min-h-[48px] px-4 rounded-lg border text-xs flex items-center justify-center gap-2 transition ${
-                      whistleActive
-                        ? 'border-[var(--safe-toxic)] bg-[var(--safe-toxic-soft)] text-[var(--safe-toxic)]'
-                        : 'border-[var(--accent)] bg-[var(--accent)] text-white btn-accent-solid'
-                    }`}
-                  >
-                    {whistleActive ? (
-                      <>
-                        <Square className="w-4 h-4 fill-current" />
-                        <span>비상 호각 정지</span>
-                      </>
-                    ) : (
-                      <>
-                        <Volume2 className="w-4 h-4" />
-                        <span>비상 호각 켜기</span>
-                      </>
-                    )}
-                  </button>
+              {/* Header */}
+              <div className="px-4 py-3.5 border-b border-[var(--border-hairline)] flex items-center justify-between gap-2 shrink-0">
+                <div className="min-w-0">
+                  <h2 className="text-[15px] text-[var(--text-primary)] truncate" style={{ fontWeight: 500 }}>
+                    동행 안전 · 비상 신호
+                  </h2>
+                  <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 truncate">
+                    오프라인 비상 호각 · SOS 점멸 · P2P 동행 채널
+                  </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="w-11 h-11 flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0 transition"
+                  aria-label="닫기"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
 
-                {/* 2. Night SOS Screen Flash (··· --- ···) */}
-                <div className="pb-4 border-b border-[var(--border-hairline)] flex flex-col gap-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <h3 className="text-[14px] text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
-                        야간 SOS 화면 점멸
-                      </h3>
-                      <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                        고대비 흰색·검정 SOS(··· --- ···) 모스 부호 점멸
-                      </p>
-                    </div>
-                    <span className="text-xs text-[var(--text-secondary)] shrink-0">
-                      {sosActive ? '점멸 중' : '대기'}
-                    </span>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setSosActive((prev) => !prev)}
-                    className="w-full min-h-[48px] px-4 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] text-xs flex items-center justify-center gap-2 transition"
-                  >
-                    <Sun className="w-4 h-4 text-[var(--accent)]" />
-                    <span>{sosActive ? 'SOS 점멸 정지' : '야간 SOS 점멸 시작'}</span>
-                  </button>
-                </div>
-
-                <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
-                  통신이 완전히 끊긴 산속에서도 즉시 작동합니다. 기기 미디어 음량을 최대로 올리면 더 멀리 전달됩니다.
-                </p>
-              </>
-            ) : !isOnline ? (
-              <div className="py-8 flex flex-col items-center text-center gap-2.5">
-                <WifiOff className="w-5 h-5 text-[var(--safe-caution)]" />
-                <p className="text-xs text-[var(--text-primary)] leading-relaxed">
-                  인터넷 연결 시 동행 채널을 사용할 수 있습니다 (비상 호각은 오프라인 사용 가능)
-                </p>
+              {/* 1px Underline Sub-Tabs */}
+              <div className="px-4 flex items-center gap-6 border-b border-[var(--border-hairline)] text-[13px] shrink-0">
                 <button
                   type="button"
                   onClick={() => setActiveSubTab('emergency')}
-                  className="mt-1 min-h-[44px] px-4 text-xs text-[var(--accent)] hover:opacity-80 transition"
+                  className={`min-h-[44px] -mb-px border-b-2 transition whitespace-nowrap ${
+                    activeSubTab === 'emergency'
+                      ? 'border-[var(--accent)] text-[var(--accent)]'
+                      : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
                 >
-                  비상 호각 탭으로 이동
+                  비상 호각 · SOS
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('channel')}
+                  className={`min-h-[44px] -mb-px border-b-2 transition whitespace-nowrap flex items-center gap-1.5 ${
+                    activeSubTab === 'channel'
+                      ? 'border-[var(--accent)] text-[var(--accent)]'
+                      : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <span>동행 채널</span>
+                  {isChannelLive && (
+                    <span className="text-[11px] tabular-nums">({connectedPeerCount})</span>
+                  )}
                 </button>
               </div>
-            ) : (
-              <div className="flex flex-col gap-3.5">
-                {connectionState === 'idle' || connectionState === 'connecting' ? (
+
+              {/* Body */}
+              <div className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-4">
+                {activeSubTab === 'emergency' ? (
                   <>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className="flex flex-col gap-1 min-w-0">
-                        <label className="text-[11px] text-[var(--text-secondary)]">
-                          채널 코드 (4~8자)
-                        </label>
-                        <input
-                          type="text"
-                          value={channelCode}
-                          onChange={(e) => setChannelCode(sanitizeChannelCode(e.target.value))}
-                          placeholder="예: SAN77"
-                          maxLength={8}
-                          disabled={connectionState === 'connecting'}
-                          className="w-full min-h-[44px] px-3 rounded-lg bg-[var(--bg-inset)] border border-[var(--border-hairline)] text-xs tabular-nums text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent)]"
-                        />
-                      </div>
-                      <div className="flex flex-col gap-1 min-w-0">
-                        <label className="text-[11px] text-[var(--text-secondary)]">닉네임</label>
-                        <input
-                          type="text"
-                          value={nickname}
-                          onChange={(e) => setNickname(e.target.value.slice(0, 12))}
-                          placeholder="산행자"
-                          maxLength={12}
-                          disabled={connectionState === 'connecting'}
-                          className="w-full min-h-[44px] px-3 rounded-lg bg-[var(--bg-inset)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent)]"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        disabled={connectionState === 'connecting'}
-                        onClick={() => handleStartChannel('host')}
-                        className="min-h-[44px] px-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white btn-accent-solid text-xs transition"
-                      >
-                        {connectionState === 'connecting' ? '연결 중...' : '방 열기(호스트)'}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={connectionState === 'connecting'}
-                        onClick={() => handleStartChannel('guest')}
-                        className="min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] hover:bg-[var(--bg-hover)] disabled:opacity-50 text-[var(--text-primary)] text-xs transition"
-                      >
-                        참여하기
-                      </button>
-                    </div>
-
-                    {channelError && (
-                      <p className="text-xs text-[var(--safe-toxic)] leading-relaxed">
-                        {channelError}
-                      </p>
-                    )}
-
-                    <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed pt-1 border-t border-[var(--border-hairline)]">
-                      일행과 같은 채널 코드를 입력하고 한 명은 [방 열기], 다른 일행은 [참여하기]를 누르면 별도 가입 없이 P2P로 연결됩니다. 대화는 서버에 저장되지 않습니다.
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    {/* Connected Status Bar */}
-                    <div className="pb-2.5 border-b border-[var(--border-hairline)] flex items-center justify-between gap-2 text-xs">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <Radio className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-                        <span className="text-[var(--text-primary)] tabular-nums truncate">
-                          코드 {channelCode} · {connectionState === 'host' ? '호스트' : '참여자'} · 연결 {connectedPeerCount}명
+                    {/* 1. High-Frequency Whistle */}
+                    <div className="pb-4 border-b border-[var(--border-hairline)] flex flex-col gap-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <h3 className="text-[14px] text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
+                            비상 호각 신호음
+                          </h3>
+                          <p className="text-xs text-[var(--text-secondary)] mt-0.5 tabular-nums">
+                            2880~3150 Hz 간헐적 고주파 · 100% 오프라인 동작
+                          </p>
+                        </div>
+                        <span
+                          className="text-xs tabular-nums shrink-0"
+                          style={{
+                            color: whistleActive ? 'var(--safe-toxic)' : 'var(--text-secondary)',
+                          }}
+                        >
+                          {whistleActive ? '송출 중' : '대기'}
                         </span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => disconnectChannel(false)}
-                        className="min-h-[36px] px-2 text-[11px] text-[var(--safe-toxic)] hover:opacity-80 shrink-0 transition"
-                      >
-                        연결 종료
-                      </button>
-                    </div>
 
-                    {/* Ping & Voice PTT Controls */}
-                    <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
-                        onClick={handleSendPing}
-                        className="min-h-[44px] px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] text-xs flex items-center justify-center gap-1.5 transition"
-                      >
-                        <Bell className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-                        <span className="truncate">호출 신호음 보내기</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleToggleVoicePtt}
-                        className={`min-h-[44px] px-2.5 rounded-lg border text-xs flex items-center justify-center gap-1.5 transition ${
-                          voiceActive
-                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                            : 'border-[var(--border-hairline)] bg-[var(--bg-inset)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)]'
+                        onClick={handleToggleWhistle}
+                        className={`w-full min-h-[48px] px-4 rounded-lg border text-xs flex items-center justify-center gap-2 transition ${
+                          whistleActive
+                            ? 'border-[var(--safe-toxic)] bg-[var(--safe-toxic-soft)] text-[var(--safe-toxic)]'
+                            : 'border-[var(--accent)] bg-[var(--accent)] text-white btn-accent-solid'
                         }`}
                       >
-                        {voiceActive ? (
+                        {whistleActive ? (
                           <>
-                            <MicOff className="w-3.5 h-3.5 shrink-0" />
-                            <span className="truncate">음성 무전 해제</span>
+                            <Square className="w-4 h-4 fill-current" />
+                            <span>비상 호각 정지</span>
                           </>
                         ) : (
                           <>
-                            <Mic className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-                            <span className="truncate">음성 무전(PTT)</span>
+                            <Volume2 className="w-4 h-4" />
+                            <span>비상 호각 켜기</span>
                           </>
                         )}
                       </button>
                     </div>
 
-                    {voiceNotice && (
-                      <p className="text-[11px] text-[var(--text-secondary)]">{voiceNotice}</p>
-                    )}
+                    {/* 2. Night SOS Screen Flash */}
+                    <div className="pb-4 border-b border-[var(--border-hairline)] flex flex-col gap-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <h3 className="text-[14px] text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
+                            야간 SOS 화면 점멸
+                          </h3>
+                          <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                            고대비 흰색·검정 SOS(··· --- ···) 모스 부호 점멸
+                          </p>
+                        </div>
+                        <span className="text-xs text-[var(--text-secondary)] shrink-0">
+                          {sosActive ? '점멸 중' : '대기'}
+                        </span>
+                      </div>
 
-                    {/* 1-Tap Recent Result Share */}
-                    {recentResultSummary && (
                       <button
                         type="button"
-                        onClick={() => handleSendChat(`[판별 공유] ${recentResultSummary}`)}
-                        className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] hover:bg-[var(--bg-hover)] text-xs text-[var(--accent)] flex items-center justify-between gap-2 transition"
+                        onClick={() => setSosActive((prev) => !prev)}
+                        className="w-full min-h-[48px] px-4 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] text-xs flex items-center justify-center gap-2 transition"
                       >
-                        <span className="flex items-center gap-1.5 min-w-0 truncate">
-                          <Share2 className="w-3.5 h-3.5 shrink-0" />
-                          <span className="truncate">최근 판별 1줄 공유: {recentResultSummary}</span>
-                        </span>
-                        <span className="shrink-0">전송</span>
+                        <Sun className="w-4 h-4 text-[var(--accent)]" />
+                        <span>{sosActive ? 'SOS 점멸 정지' : '야간 SOS 점멸 시작'}</span>
                       </button>
-                    )}
+                    </div>
 
-                    {/* In-Memory Chat Feed */}
-                    <div
-                      ref={chatScrollRef}
-                      className="h-44 overflow-y-auto border-y border-[var(--border-hairline)] divide-y divide-[var(--border-hairline)] text-xs"
+                    <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+                      통신이 완전히 끊긴 산속에서도 즉시 작동합니다. 기기 미디어 음량을 최대로 올리면 더 멀리 전달됩니다.
+                    </p>
+                  </>
+                ) : !isOnline && connectionState !== 'disconnected' ? (
+                  <div className="py-8 flex flex-col items-center text-center gap-2.5">
+                    <WifiOff className="w-5 h-5 text-[var(--safe-caution)]" />
+                    <p className="text-xs text-[var(--text-primary)] leading-relaxed">
+                      인터넷 연결 시 동행 채널을 사용할 수 있습니다 (비상 호각은 오프라인 사용 가능)
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setActiveSubTab('emergency')}
+                      className="mt-1 min-h-[44px] px-4 text-xs text-[var(--accent)] hover:opacity-80 transition"
                     >
-                      {messages.length === 0 ? (
-                        <div className="h-full flex items-center justify-center text-[11px] text-[var(--text-tertiary)]">
-                          연결된 일행과 짧은 메시지를 주고받을 수 있습니다.
+                      비상 호각 탭으로 이동
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-3.5">
+                    {connectionState === 'idle' || connectionState === 'connecting' ? (
+                      <>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="flex flex-col gap-1 min-w-0">
+                            <label className="text-[11px] text-[var(--text-secondary)]">
+                              채널 코드 (4~8자)
+                            </label>
+                            <input
+                              type="text"
+                              value={channelCode}
+                              onChange={(e) => setChannelCode(sanitizeChannelCode(e.target.value))}
+                              placeholder="예: SAN77"
+                              maxLength={8}
+                              disabled={connectionState === 'connecting'}
+                              className="w-full min-h-[44px] px-3 rounded-lg bg-[var(--bg-inset)] border border-[var(--border-hairline)] text-xs tabular-nums text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent)]"
+                            />
+                          </div>
+                          <div className="flex flex-col gap-1 min-w-0">
+                            <label className="text-[11px] text-[var(--text-secondary)]">닉네임</label>
+                            <input
+                              type="text"
+                              value={nickname}
+                              onChange={(e) => setNickname(e.target.value.slice(0, 12))}
+                              placeholder="산행자"
+                              maxLength={12}
+                              disabled={connectionState === 'connecting'}
+                              className="w-full min-h-[44px] px-3 rounded-lg bg-[var(--bg-inset)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent)]"
+                            />
+                          </div>
                         </div>
-                      ) : (
-                        messages.map((m) => (
-                          <div key={m.id} className="py-2 px-1 flex flex-col gap-0.5">
-                            <div className="flex items-center justify-between gap-2 text-[11px]">
-                              <span
-                                className={
-                                  m.kind === 'ping'
-                                    ? 'text-[var(--accent)]'
-                                    : m.kind === 'system'
-                                    ? 'text-[var(--text-tertiary)]'
-                                    : 'text-[var(--text-primary)]'
-                                }
-                                style={{ fontWeight: m.kind === 'system' ? 400 : 500 }}
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            disabled={connectionState === 'connecting'}
+                            onClick={() => handleStartChannel('host')}
+                            className="min-h-[44px] px-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white btn-accent-solid text-xs transition"
+                          >
+                            {connectionState === 'connecting' ? '연결 중...' : '방 열기(호스트)'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={connectionState === 'connecting'}
+                            onClick={() => handleStartChannel('guest')}
+                            className="min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] hover:bg-[var(--bg-hover)] disabled:opacity-50 text-[var(--text-primary)] text-xs transition"
+                          >
+                            참여하기
+                          </button>
+                        </div>
+
+                        {channelError && (
+                          <p className="text-xs text-[var(--safe-toxic)] leading-relaxed">
+                            {channelError}
+                          </p>
+                        )}
+
+                        <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed pt-1 border-t border-[var(--border-hairline)]">
+                          일행과 같은 채널 코드를 입력하고 한 명은 [방 열기], 다른 일행은 [참여하기]를 누르면 별도 가입 없이 P2P로 연결됩니다. 대화는 서버에 저장되지 않습니다.
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        {/* Disconnected 1-Line Reconnect Bar */}
+                        {connectionState === 'disconnected' ? (
+                          <div className="pb-2.5 border-b border-[var(--border-hairline)] flex items-center justify-between gap-2 text-xs">
+                            <span className="text-[var(--safe-caution)] flex items-center gap-1.5 min-w-0 truncate">
+                              <WifiOff className="w-3.5 h-3.5 shrink-0" />
+                              <span className="truncate">연결 끊김 · 코드 {channelCode}</span>
+                            </span>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                disabled={!isOnline}
+                                onClick={handleReconnect}
+                                className="min-h-[36px] px-2.5 rounded-md border border-[var(--accent-border)] text-[var(--accent)] hover:bg-[var(--accent-soft)] disabled:opacity-40 text-[11px] inline-flex items-center gap-1 transition"
                               >
-                                {m.sender}
-                              </span>
-                              <span className="tabular-nums text-[var(--text-tertiary)] shrink-0">
-                                {m.time}
+                                <RefreshCw className="w-3 h-3" />
+                                <span>다시 연결</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleLeaveRoom(false)}
+                                className="min-h-[36px] px-1.5 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition"
+                              >
+                                방 나가기
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          /* Connected Status Bar */
+                          <div className="pb-2.5 border-b border-[var(--border-hairline)] flex items-center justify-between gap-2 text-xs">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Radio className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                              <span className="text-[var(--text-primary)] tabular-nums truncate">
+                                코드 {channelCode} · {connectionState === 'host' ? '호스트' : '참여자'} · 연결 {connectedPeerCount}명
                               </span>
                             </div>
-                            <p className="text-[var(--text-secondary)] break-words leading-snug">
-                              {m.text}
-                            </p>
+                            <button
+                              type="button"
+                              onClick={() => handleLeaveRoom(false)}
+                              className="min-h-[36px] px-2 text-[11px] text-[var(--safe-toxic)] hover:opacity-80 shrink-0 transition"
+                            >
+                              방 나가기
+                            </button>
                           </div>
-                        ))
-                      )}
-                    </div>
+                        )}
 
-                    {/* Chat Input Row */}
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={chatDraft}
-                        onChange={(e) => setChatDraft(e.target.value.slice(0, 200))}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') handleSendChat();
-                        }}
-                        placeholder="짧은 메시지 입력"
-                        className="flex-1 min-w-0 min-h-[44px] px-3 rounded-lg bg-[var(--bg-inset)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent)]"
-                      />
-                      <button
-                        type="button"
-                        disabled={!chatDraft.trim()}
-                        onClick={() => handleSendChat()}
-                        className="min-h-[44px] min-w-[56px] px-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-40 text-white btn-accent-solid text-xs inline-flex items-center justify-center gap-1 shrink-0 transition"
-                      >
-                        <Send className="w-3.5 h-3.5" />
-                        <span>전송</span>
-                      </button>
-                    </div>
-                  </>
+                        {/* Ping, GPS Location & Voice PTT Controls */}
+                        <div className="grid grid-cols-3 gap-1.5">
+                          <button
+                            type="button"
+                            disabled={!isChannelLive}
+                            onClick={handleSendPing}
+                            className="min-h-[44px] px-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] hover:bg-[var(--bg-hover)] disabled:opacity-40 text-[var(--text-primary)] text-[11px] flex items-center justify-center gap-1 transition"
+                          >
+                            <Bell className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                            <span className="truncate">호출음</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!isChannelLive || locatingGps}
+                            onClick={handleSendLocation}
+                            className="min-h-[44px] px-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] hover:bg-[var(--bg-hover)] disabled:opacity-40 text-[var(--text-primary)] text-[11px] flex items-center justify-center gap-1 transition"
+                          >
+                            <MapPin className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                            <span className="truncate">{locatingGps ? '측정 중' : '위치 전송'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!isChannelLive}
+                            onClick={handleToggleVoicePtt}
+                            className={`min-h-[44px] px-2 rounded-lg border text-[11px] disabled:opacity-40 flex items-center justify-center gap-1 transition ${
+                              voiceActive
+                                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                                : 'border-[var(--border-hairline)] bg-[var(--bg-inset)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)]'
+                            }`}
+                          >
+                            {voiceActive ? (
+                              <>
+                                <MicOff className="w-3.5 h-3.5 shrink-0" />
+                                <span className="truncate">무전 끄기</span>
+                              </>
+                            ) : (
+                              <>
+                                <Mic className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                                <span className="truncate">음성 무전</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+
+                        {voiceNotice && (
+                          <p className="text-[11px] text-[var(--text-secondary)]">{voiceNotice}</p>
+                        )}
+                        {gpsNotice && (
+                          <p className="text-[11px] text-[var(--safe-caution)]">{gpsNotice}</p>
+                        )}
+
+                        {/* 1-Tap Recent Result Share */}
+                        {isChannelLive && recentResultSummary && (
+                          <button
+                            type="button"
+                            onClick={() => handleSendChat(`[판별 공유] ${recentResultSummary}`)}
+                            className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] hover:bg-[var(--bg-hover)] text-xs text-[var(--accent)] flex items-center justify-between gap-2 transition"
+                          >
+                            <span className="flex items-center gap-1.5 min-w-0 truncate">
+                              <Share2 className="w-3.5 h-3.5 shrink-0" />
+                              <span className="truncate">최근 판별 1줄 공유: {recentResultSummary}</span>
+                            </span>
+                            <span className="shrink-0">전송</span>
+                          </button>
+                        )}
+
+                        {/* In-Memory Chat Feed */}
+                        <div
+                          ref={chatScrollRef}
+                          className="h-44 overflow-y-auto border-y border-[var(--border-hairline)] divide-y divide-[var(--border-hairline)] text-xs"
+                        >
+                          {messages.length === 0 ? (
+                            <div className="h-full flex items-center justify-center text-[11px] text-[var(--text-tertiary)]">
+                              연결된 일행과 짧은 메시지·좌표를 주고받을 수 있습니다.
+                            </div>
+                          ) : (
+                            messages.map((m) => (
+                              <div key={m.id} className="py-2 px-1 flex flex-col gap-0.5">
+                                <div className="flex items-center justify-between gap-2 text-[11px]">
+                                  <span
+                                    className={
+                                      m.kind === 'ping' || m.kind === 'location'
+                                        ? 'text-[var(--accent)]'
+                                        : m.kind === 'system'
+                                        ? 'text-[var(--text-tertiary)]'
+                                        : 'text-[var(--text-primary)]'
+                                    }
+                                    style={{ fontWeight: m.kind === 'system' ? 400 : 500 }}
+                                  >
+                                    {m.sender}
+                                  </span>
+                                  <span className="tabular-nums text-[var(--text-tertiary)] shrink-0">
+                                    {m.time}
+                                  </span>
+                                </div>
+                                {m.kind === 'location' && m.coords ? (
+                                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <span className="tabular-nums text-[var(--text-primary)] text-[11px]">
+                                      {m.coords.lat}, {m.coords.lng}
+                                    </span>
+                                    <a
+                                      href={`https://maps.google.com/?q=${m.coords.lat},${m.coords.lng}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="text-[11px] text-[var(--accent)] hover:opacity-80 inline-flex items-center gap-1 transition"
+                                    >
+                                      <span>지도 열기</span>
+                                      <ExternalLink className="w-3 h-3" />
+                                    </a>
+                                  </div>
+                                ) : (
+                                  <p className="text-[var(--text-secondary)] break-words leading-snug">
+                                    {m.text}
+                                  </p>
+                                )}
+                              </div>
+                            ))
+                          )}
+                        </div>
+
+                        {/* Chat Input Row */}
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            disabled={!isChannelLive}
+                            value={chatDraft}
+                            onChange={(e) => setChatDraft(e.target.value.slice(0, 220))}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') handleSendChat();
+                            }}
+                            placeholder={isChannelLive ? '짧은 메시지 입력' : '다시 연결 후 전송 가능'}
+                            className="flex-1 min-w-0 min-h-[44px] px-3 rounded-lg bg-[var(--bg-inset)] border border-[var(--border-hairline)] disabled:opacity-50 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent)]"
+                          />
+                          <button
+                            type="button"
+                            disabled={!isChannelLive || !chatDraft.trim()}
+                            onClick={() => handleSendChat()}
+                            className="min-h-[44px] min-w-[56px] px-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-40 text-white btn-accent-solid text-xs inline-flex items-center justify-center gap-1 shrink-0 transition"
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                            <span>전송</span>
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
                 )}
               </div>
-            )}
+            </div>
           </div>
-        </div>
-      </div>
-    </>
-  );
-};
+        )}
+      </>
+    );
+  }
+);
+
+CompanionSafetyModal.displayName = 'CompanionSafetyModal';
 
 export default CompanionSafetyModal;

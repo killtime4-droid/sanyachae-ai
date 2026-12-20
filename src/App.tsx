@@ -102,6 +102,7 @@ import ImageLightboxModal, { LightboxImageData } from './components/ImageLightbo
 import EmergencyGuideModal from './components/EmergencyGuideModal.tsx';
 import DistinctionLargeModal from './components/DistinctionLargeModal.tsx';
 import FieldGuideCardModal from './components/FieldGuideCardModal.tsx';
+import type { CompanionChannelHandle } from './components/CompanionSafetyModal.tsx';
 import { ConfidenceArcGauge } from './components/SvgCharts.tsx';
 
 const ImageLightboxContext = React.createContext<((img: LightboxImageData) => void) | null>(null);
@@ -1412,6 +1413,8 @@ interface ResultCardProps {
   fieldAction?: FieldActionStatus;
   onChangeFieldAction?: (action: FieldActionStatus) => void;
   onOpenOfflineToxicRef?: (keyword: string) => void;
+  isChannelConnected?: boolean;
+  onSendToChannel?: (summary: string) => boolean;
 }
 
 const ResultCardView: React.FC<ResultCardProps> = ({
@@ -1435,7 +1438,9 @@ const ResultCardView: React.FC<ResultCardProps> = ({
   primaryPhotoUrl,
   fieldAction,
   onChangeFieldAction,
-  onOpenOfflineToxicRef
+  onOpenOfflineToxicRef,
+  isChannelConnected,
+  onSendToChannel
 }) => {
   const [openSections, setOpenSections] = useState<SectionOpenState>(DEFAULT_SECTION_STATE);
   
@@ -2062,6 +2067,7 @@ const ResultCardView: React.FC<ResultCardProps> = ({
 
   const [inquiryCopied, setInquiryCopied] = useState<boolean>(false);
   const [companionCopied, setCompanionCopied] = useState<boolean>(false);
+  const [channelSent, setChannelSent] = useState<boolean>(false);
   const [nameCopied, setNameCopied] = useState<boolean>(false);
   const [sciNameCopied, setSciNameCopied] = useState<boolean>(false);
 
@@ -2364,6 +2370,46 @@ const ResultCardView: React.FC<ResultCardProps> = ({
               >
                 <Pin className="w-3 h-3" />
                 <span>{isRecheckPinned ? '재확인됨' : '재확인 핀'}</span>
+              </button>
+            )}
+            {isChannelConnected && onSendToChannel && (
+              <button
+                type="button"
+                onClick={() => {
+                  const isHold =
+                    resData.confidence < 65 ||
+                    (Array.isArray(resData.unverified_features) &&
+                      resData.unverified_features.filter((f) => typeof f === 'string' && f.trim()).length >= 2);
+                  const gradeSymbol =
+                    resData.status === 'TOXIC'
+                      ? '✕ 독성'
+                      : resData.status === 'CAUTION'
+                      ? '△ 주의'
+                      : isHold
+                      ? '! 유보'
+                      : '○ 식용';
+                  const summary = `${resData.name}(${gradeSymbol}) · ${briefDistinction}`;
+                  const ok = onSendToChannel(summary);
+                  if (ok) {
+                    setChannelSent(true);
+                    triggerSuccessHaptic();
+                    window.setTimeout(() => setChannelSent(false), 1500);
+                  }
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)] transition active:scale-[0.98] shrink-0"
+                title="연결된 동행 채널에 판별 요약을 바로 전송합니다"
+              >
+                {channelSent ? (
+                  <>
+                    <Check className="w-3 h-3" />
+                    <span>전송됨</span>
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-3 h-3" />
+                    <span>채널 전송</span>
+                  </>
+                )}
               </button>
             )}
             <button
@@ -4704,6 +4750,16 @@ export default function App() {
   const [statusPanelOpen, setStatusPanelOpen] = useState<boolean>(false);
   const [emergencyModalOpen, setEmergencyModalOpen] = useState<boolean>(false);
   const [companionSafetyOpen, setCompanionSafetyOpen] = useState<boolean>(false);
+  const [companionChannelConnected, setCompanionChannelConnected] = useState<boolean>(false);
+  const companionChannelRef = useRef<CompanionChannelHandle | null>(null);
+
+  const handleSendResultToCompanionChannel = (summary: string): boolean => {
+    const ok = companionChannelRef.current?.sendExternalSummary(summary) ?? false;
+    if (ok) {
+      showToast('동행 채널에 판별 요약을 전송했습니다.');
+    }
+    return ok;
+  };
   const [searchCacheCount, setSearchCacheCount] = useState<number>(() => getSearchCacheCount());
   const [lastBackupAt, setLastBackupAt] = useState<number | null>(() => {
     try {
@@ -6275,10 +6331,13 @@ export default function App() {
       )}
 
       {/* Companion P2P Safety & Offline Emergency Whistle/SOS Modal */}
-      {companionSafetyOpen && (
+      {(companionSafetyOpen || companionChannelConnected) && (
         <Suspense fallback={null}>
           <LazyCompanionSafetyModal
+            ref={companionChannelRef}
+            open={companionSafetyOpen}
             isOnline={isOnline}
+            onConnectionStateChange={(connected) => setCompanionChannelConnected(connected)}
             recentResultSummary={(() => {
               const latest = photoResult || searchResult;
               if (latest) {
@@ -7090,6 +7149,8 @@ export default function App() {
                     handleChangeResultFieldAction(photoResult.name, action)
                   }
                   onOpenOfflineToxicRef={handleOpenOfflineToxicReference}
+                  isChannelConnected={companionChannelConnected}
+                  onSendToChannel={handleSendResultToCompanionChannel}
                   onUpdateResult={(updated) => {
                     setPhotoResult(updated);
                     saveToEncyclopedia(updated);
@@ -7301,6 +7362,8 @@ export default function App() {
                   handleChangeResultFieldAction(searchResult.name, action)
                 }
                 onOpenOfflineToxicRef={handleOpenOfflineToxicReference}
+                isChannelConnected={companionChannelConnected}
+                onSendToChannel={handleSendResultToCompanionChannel}
                 onUpdateResult={(updated) => {
                   setSearchResult(updated);
                   saveToEncyclopedia(updated);
