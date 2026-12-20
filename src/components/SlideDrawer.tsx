@@ -6,6 +6,7 @@ import {
   Clock,
   Download,
   FileUp,
+  KeyRound,
   Moon,
   PhoneCall,
   RefreshCw,
@@ -17,6 +18,12 @@ import {
 } from 'lucide-react';
 import { OFFLINE_TOXIC_REFERENCE_PAIRS } from '../utils/offlineToxicReference.ts';
 import { formatSystemEventTime, getSystemEventLogs } from '../utils/systemEventLog.ts';
+import {
+  clearStoredGeminiApiKey,
+  getStoredGeminiApiKey,
+  maskGeminiApiKey,
+  setStoredGeminiApiKey,
+} from '../utils/apiKeyStorage.ts';
 
 const ESTIMATED_LOCAL_STORAGE_QUOTA_BYTES = 5 * 1024 * 1024;
 
@@ -61,6 +68,7 @@ export interface SlideDrawerProps {
   onClearSearchCache: () => void;
   onClearOfflineQueue: () => void;
   onResetDisplaySettings: () => void;
+  onShowToast?: (msg: string) => void;
 }
 
 const SlideDrawer: React.FC<SlideDrawerProps> = ({
@@ -89,11 +97,16 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
   onClearSearchCache,
   onClearOfflineQueue,
   onResetDisplaySettings,
+  onShowToast,
 }) => {
   const importInputRef = useRef<HTMLInputElement>(null);
   const [apiKeyStatus, setApiKeyStatus] = useState<'checking' | 'configured' | 'missing' | 'offline'>(
     isOnline ? 'checking' : 'offline'
   );
+  const [storedApiKey, setStoredApiKey] = useState<string>(() => getStoredGeminiApiKey());
+  const [apiKeyEditing, setApiKeyEditing] = useState<boolean>(false);
+  const [apiKeyDraft, setApiKeyDraft] = useState<string>('');
+  const [swCacheStatus, setSwCacheStatus] = useState<'ready' | 'unregistered'>('unregistered');
   const [selfCheckOpen, setSelfCheckOpen] = useState<boolean>(false);
   const [logsOpen, setLogsOpen] = useState<boolean>(false);
   const [guideOpen, setGuideOpen] = useState<boolean>(false);
@@ -102,6 +115,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
     repairedCount: number;
   } | null>(null);
   const [checkingIntegrity, setCheckingIntegrity] = useState<boolean>(false);
+  const [updatingApp, setUpdatingApp] = useState<boolean>(false);
 
   useEffect(() => {
     if (!open) return;
@@ -136,11 +150,34 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
 
   useEffect(() => {
     if (!open) return;
+    setStoredApiKey(getStoredGeminiApiKey());
+    setApiKeyEditing(false);
+    setApiKeyDraft('');
+
+    let swCancelled = false;
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker
+        .getRegistration()
+        .then((reg) => {
+          if (swCancelled) return;
+          const isReady = Boolean(reg && (reg.active || reg.waiting || reg.installing));
+          setSwCacheStatus(isReady ? 'ready' : 'unregistered');
+        })
+        .catch(() => {
+          if (!swCancelled) setSwCacheStatus('unregistered');
+        });
+    } else {
+      setSwCacheStatus('unregistered');
+    }
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      swCancelled = true;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [open, onClose]);
 
   if (!open) return null;
@@ -198,6 +235,32 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
     setSelfCheckOpen(next);
     setLogsOpen(next);
     setGuideOpen(next);
+  };
+
+  const handleCheckLatestVersion = async () => {
+    if (updatingApp) return;
+    setUpdatingApp(true);
+    try {
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg) {
+          await reg.update().catch(() => {});
+        }
+      }
+      if (typeof window !== 'undefined' && 'caches' in window) {
+        const cacheNames = await window.caches.keys();
+        await Promise.all(cacheNames.map((name) => window.caches.delete(name)));
+      }
+      onShowToast?.('최신 버전을 확인하고 캐시를 갱신합니다. 잠시 후 새로고침됩니다.');
+      window.setTimeout(() => {
+        window.location.reload();
+      }, 650);
+    } catch {
+      onShowToast?.('캐시 갱신 후 페이지를 새로고침합니다.');
+      window.setTimeout(() => {
+        window.location.reload();
+      }, 650);
+    }
   };
 
   return (
@@ -326,6 +389,95 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                 </button>
               </div>
             </div>
+
+            {/* Gemini API Key Safe Management Row */}
+            <div className="px-5 py-2.5 flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="text-[var(--text-primary)] flex items-center gap-2">
+                    <KeyRound className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
+                    <span>Gemini API 키</span>
+                  </span>
+                  <span className="text-[11px] tabular-nums text-[var(--text-secondary)] block pl-6 mt-0.5 truncate">
+                    {storedApiKey ? `설정됨 (${maskGeminiApiKey(storedApiKey)})` : '미설정'}
+                  </span>
+                </div>
+                <div className="inline-flex items-center gap-2.5 text-xs shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setApiKeyDraft('');
+                      setApiKeyEditing((prev) => !prev);
+                    }}
+                    className="text-[var(--accent)] hover:opacity-80 transition py-1"
+                  >
+                    {storedApiKey ? '변경' : '등록'}
+                  </button>
+                  {storedApiKey && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearStoredGeminiApiKey();
+                        setStoredApiKey('');
+                        setApiKeyEditing(false);
+                        setApiKeyDraft('');
+                        onShowToast?.('저장된 Gemini API 키를 삭제했습니다.');
+                      }}
+                      className="text-[var(--safe-toxic)] hover:opacity-80 transition py-1"
+                    >
+                      삭제
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {apiKeyEditing && (
+                <div className="pl-6 flex items-center gap-1.5">
+                  <input
+                    type="password"
+                    value={apiKeyDraft}
+                    onChange={(e) => setApiKeyDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && apiKeyDraft.trim()) {
+                        setStoredGeminiApiKey(apiKeyDraft);
+                        setStoredApiKey(apiKeyDraft.trim());
+                        setApiKeyDraft('');
+                        setApiKeyEditing(false);
+                        onShowToast?.('Gemini API 키가 기기 로컬에 안전하게 저장되었습니다.');
+                      }
+                    }}
+                    placeholder="새 API 키 입력 (기기 내 저장)"
+                    autoComplete="off"
+                    className="flex-1 min-w-0 bg-[var(--bg-inset)] border border-[var(--border-hairline)] rounded-md px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent)]"
+                  />
+                  <button
+                    type="button"
+                    disabled={!apiKeyDraft.trim()}
+                    onClick={() => {
+                      if (!apiKeyDraft.trim()) return;
+                      setStoredGeminiApiKey(apiKeyDraft);
+                      setStoredApiKey(apiKeyDraft.trim());
+                      setApiKeyDraft('');
+                      setApiKeyEditing(false);
+                      onShowToast?.('Gemini API 키가 기기 로컬에 안전하게 저장되었습니다.');
+                    }}
+                    className="px-2.5 py-1.5 rounded-md bg-[var(--accent)] text-white btn-accent-solid text-[11px] disabled:opacity-40 shrink-0 transition"
+                  >
+                    저장
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setApiKeyEditing(false);
+                      setApiKeyDraft('');
+                    }}
+                    className="px-2 py-1.5 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0 transition"
+                  >
+                    취소
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Section 2: Queue & Data Backup */}
@@ -439,14 +591,30 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                   </div>
                   <div className="flex items-center justify-between py-0.5">
                     <span className="text-[var(--text-secondary)]">Gemini API 키</span>
-                    <span className="text-[var(--text-primary)]">
-                      {apiKeyStatus === 'configured'
+                    <span className="tabular-nums text-[var(--text-primary)]">
+                      {storedApiKey
+                        ? `설정됨 (${maskGeminiApiKey(storedApiKey)})`
+                        : apiKeyStatus === 'configured'
                         ? '설정됨'
                         : apiKeyStatus === 'missing'
                         ? '미설정'
                         : apiKeyStatus === 'checking'
                         ? '확인 중'
                         : '오프라인'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between py-0.5">
+                    <span className="text-[var(--text-secondary)]">오프라인 앱 캐시</span>
+                    <span
+                      className="tabular-nums"
+                      style={{
+                        color:
+                          swCacheStatus === 'ready'
+                            ? 'var(--accent)'
+                            : 'var(--text-secondary)',
+                      }}
+                    >
+                      {swCacheStatus === 'ready' ? '준비됨' : '미등록'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between py-0.5">
@@ -638,14 +806,21 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
         </div>
 
         {/* Drawer Footer — uniform px-5 */}
-        <div className="px-5 py-3.5 border-t border-[var(--border-hairline)] text-[11px] text-[var(--text-secondary)] flex flex-col gap-1 shrink-0 safe-area-bottom">
+        <div className="px-5 py-3.5 border-t border-[var(--border-hairline)] text-[11px] text-[var(--text-secondary)] flex flex-col gap-1.5 shrink-0 safe-area-bottom">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[var(--text-primary)]">산야채 AI · Field Guide v4.3</span>
-            <span className="tabular-nums shrink-0">내장 독초 {OFFLINE_TOXIC_REFERENCE_PAIRS.length}종</span>
+            <span className="text-[var(--text-primary)] truncate">산야채 AI · Field Guide v4.5</span>
+            <button
+              type="button"
+              disabled={updatingApp}
+              onClick={handleCheckLatestVersion}
+              className="text-[11px] text-[var(--accent)] hover:opacity-80 disabled:opacity-40 transition shrink-0"
+            >
+              {updatingApp ? '갱신 중...' : '최신 버전 확인'}
+            </button>
           </div>
           <div className="flex items-center justify-between gap-2">
-            <span>최근 백업</span>
-            <span className="tabular-nums">{lastBackupLabel}</span>
+            <span className="tabular-nums">내장 독초 {OFFLINE_TOXIC_REFERENCE_PAIRS.length}종</span>
+            <span className="tabular-nums truncate">최근 백업 {lastBackupLabel}</span>
           </div>
         </div>
       </aside>

@@ -87,7 +87,12 @@ import {
   incrementTodayPhotoIdentifyCount
 } from './utils/usageTracker.ts';
 import { computeConfidenceAudit } from './utils/confidenceAudit.ts';
-import { isLowPowerModeActive, triggerSafetyHaptic, triggerSuccessHaptic } from './utils/hapticFeedback.ts';
+import {
+  isLowPowerModeActive,
+  triggerSafetyHaptic,
+  triggerSuccessHaptic,
+  triggerTapHaptic,
+} from './utils/hapticFeedback.ts';
 import {
   OFFLINE_TOXIC_REFERENCE_PAIRS,
   findMatchedOfflineToxicName,
@@ -5306,6 +5311,42 @@ export default function App() {
     showToast('임시 보관함에 안전하게 저장되었습니다! [임시 보관함] 탭에서 확인하세요.');
   };
 
+  const handleQuickSaveOfflineQueue = async () => {
+    const filledSlots = photoSlots.filter((s) => s.data !== null);
+    if (filledSlots.length === 0) {
+      showToast('저장할 사진이 최소 1장 이상 등록되어야 합니다.');
+      return;
+    }
+    const newItem: OfflineQueueItem = {
+      id: `queue_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      timestamp: Date.now(),
+      memo: `오프라인 현장 촬영 (${filledSlots.length}장)`,
+      images: filledSlots.map((s) => ({
+        slotId: s.slotId,
+        label: s.title,
+        data: s.data!,
+        mimeType: s.mimeType,
+      })),
+      habitatTags: selectedHabitatTags.length > 0 ? [...selectedHabitatTags] : undefined,
+      sizeScale: selectedSizeScale !== '크기 미지정' ? selectedSizeScale : undefined,
+      growthStage: selectedGrowthStage || undefined,
+      sensoryNotes:
+        sensoryScent || sensorySap || sensoryTexture
+          ? {
+              scent: sensoryScent || undefined,
+              sap: sensorySap || undefined,
+              texture: sensoryTexture || undefined,
+            }
+          : undefined,
+      analyzed: false,
+    };
+
+    await addToOfflineQueue(newItem);
+    await refreshQueue();
+    triggerSuccessHaptic();
+    showToast('사진과 현장 태그를 임시 보관함에 저장했습니다. 하산 후 이어서 판별하세요.');
+  };
+
   const handleLoadQueueItemToCapture = (item: OfflineQueueItem) => {
     setPhotoSlots((prev) =>
       prev.map((slot) => {
@@ -6153,6 +6194,7 @@ export default function App() {
                 showToast('임시 보관함이 안전하게 비워졌습니다. (내 도감 보존됨)');
               }
             }}
+            onShowToast={showToast}
           />
         </Suspense>
       )}
@@ -6765,59 +6807,65 @@ export default function App() {
 
             {/* Error Banner for Photo Tab */}
             {photoError && (
-              <div className="bg-rose-500/10 border border-rose-500/30 rounded-2xl p-4 text-rose-300 text-sm flex flex-col gap-3">
-                <div className="flex items-start gap-3">
-                  {photoErrorIsOffline ? (
-                    <WifiOff className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-                  ) : (
-                    <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-                  )}
-                  <div className="flex-1">
-                    <p className="font-semibold">
-                      {photoErrorIsOffline
-                        ? '오프라인 상태 · 즉시 대응 안내'
-                        : photoErrorIsTimeout
-                        ? '산속 약신호 · 응답 시간 초과'
-                        : '판별 요청 실패'}
-                    </p>
-                    <p className="text-xs mt-0.5 opacity-90">{photoError}</p>
-                    {uploadedCount > 0 && (
-                      <p className="text-[11px] text-slate-400 mt-1">
-                        등록된 사진 {uploadedCount}장은 그대로 유지됩니다.
-                      </p>
+              <div className="border-y border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3.5 py-3 text-sm flex flex-col gap-2.5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    {photoErrorIsOffline ? (
+                      <WifiOff className="w-4 h-4 text-[var(--safe-caution)] shrink-0 mt-0.5" />
+                    ) : (
+                      <AlertTriangle className="w-4 h-4 text-[var(--safe-toxic)] shrink-0 mt-0.5" />
                     )}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
+                        {photoErrorIsOffline
+                          ? '오프라인 상태 · 사진·태그 유지됨'
+                          : photoErrorIsTimeout
+                          ? '산속 약신호 · 응답 시간 초과'
+                          : '판별 요청 실패'}
+                      </p>
+                      <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">
+                        {photoError}
+                      </p>
+                      {uploadedCount > 0 && (
+                        <p className="text-[11px] tabular-nums text-[var(--text-secondary)] mt-1">
+                          등록된 사진 {uploadedCount}장과 현장 태그는 그대로 유지됩니다.
+                        </p>
+                      )}
+                    </div>
                   </div>
+                  {uploadedCount > 0 && photoErrorIsOffline && (
+                    <button
+                      type="button"
+                      onClick={handleQuickSaveOfflineQueue}
+                      className="px-2.5 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white btn-accent-solid text-[11px] inline-flex items-center gap-1 shrink-0 transition"
+                    >
+                      <Archive className="w-3.5 h-3.5 shrink-0" />
+                      <span>임시 보관함에 저장</span>
+                    </button>
+                  )}
                 </div>
                 {uploadedCount > 0 && (
                   photoErrorIsOffline ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setSaveModalOpen(true)}
-                        className="py-2.5 px-3 rounded-xl bg-[#2F7A60] hover:bg-[#388D6F] text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition"
-                      >
-                        <Archive className="w-3.5 h-3.5" />
-                        <span>임시 보관함에 저장</span>
-                      </button>
+                    <div className="flex items-center justify-end gap-3 pt-1 border-t border-[var(--border-hairline)]">
                       <button
                         type="button"
                         onClick={() => {
                           setOfflineToxicTableOpen(true);
                           setActiveTab('toxic');
                         }}
-                        className="py-2.5 px-3 rounded-xl bg-[#161D26] hover:bg-[#1E2733] border border-amber-400/30 text-amber-300 font-semibold text-xs flex items-center justify-center gap-1.5 transition"
+                        className="text-xs text-[var(--accent)] hover:opacity-80 inline-flex items-center gap-1 transition"
                       >
-                        <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
+                        <ShieldAlert className="w-3.5 h-3.5" />
                         <span>오프라인 독초 대조표 보기</span>
                       </button>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-2 gap-2 pt-1">
                       <button
                         type="button"
                         disabled={photoLoading}
                         onClick={() => handleIdentify()}
-                        className="py-2.5 px-3 rounded-xl bg-[#2F7A60] hover:bg-[#388D6F] disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition"
+                        className="py-2 px-3 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 disabled:cursor-not-allowed text-white btn-accent-solid text-xs flex items-center justify-center gap-1.5 transition"
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
                         <span>다시 판별</span>
@@ -6825,9 +6873,9 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setSaveModalOpen(true)}
-                        className="py-2.5 px-3 rounded-xl bg-[#161D26] hover:bg-[#1E2733] border border-amber-400/30 text-amber-300 font-semibold text-xs flex items-center justify-center gap-1.5 transition"
+                        className="py-2 px-3 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] text-xs flex items-center justify-center gap-1.5 transition"
                       >
-                        <Archive className="w-3.5 h-3.5 text-amber-400" />
+                        <Archive className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
                         <span>임시 보관함에 저장</span>
                       </button>
                     </div>
@@ -7645,12 +7693,13 @@ export default function App() {
           <button
             type="button"
             onClick={() => {
+              triggerTapHaptic();
               setActiveTab('photo');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             aria-label="새 판별 시작 (다각도 촬영)"
             title="다각도 촬영 · 새 판별"
-            className="absolute left-1/2 -translate-x-1/2 -top-2.5 w-[52px] h-[52px] rounded-full bg-[#1699B8] hover:bg-[#12809A] active:scale-95 text-white btn-accent-solid flex items-center justify-center border-4 border-[var(--bg-canvas)] transition z-10"
+            className="absolute left-1/2 -translate-x-1/2 -top-2.5 w-[52px] h-[52px] min-w-[48px] min-h-[48px] rounded-full bg-[#1699B8] hover:bg-[#12809A] active:scale-95 text-white btn-accent-solid flex items-center justify-center border-4 border-[var(--bg-canvas)] transition z-10"
           >
             <Plus className="w-6 h-6" strokeWidth={2} />
           </button>
@@ -7659,8 +7708,11 @@ export default function App() {
           <div className="bg-[var(--bg-canvas)] grid grid-cols-5 items-center pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] px-1">
             <button
               type="button"
-              onClick={() => setActiveTab('search')}
-              className={`min-h-[48px] flex flex-col items-center justify-center gap-1 text-[11px] transition ${
+              onClick={() => {
+                triggerTapHaptic();
+                setActiveTab('search');
+              }}
+              className={`min-h-[48px] min-w-[44px] w-full flex flex-col items-center justify-center gap-1 px-0.5 text-[11px] transition ${
                 activeTab === 'search'
                   ? 'text-[var(--accent)]'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -7672,8 +7724,11 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => setActiveTab('encyclopedia')}
-              className={`relative min-h-[48px] flex flex-col items-center justify-center gap-1 text-[11px] transition ${
+              onClick={() => {
+                triggerTapHaptic();
+                setActiveTab('encyclopedia');
+              }}
+              className={`relative min-h-[48px] min-w-[44px] w-full flex flex-col items-center justify-center gap-1 px-0.5 text-[11px] transition ${
                 activeTab === 'encyclopedia'
                   ? 'text-[var(--accent)]'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -7682,7 +7737,7 @@ export default function App() {
               <BookOpen className="w-[18px] h-[18px] shrink-0" strokeWidth={1.75} />
               <span className="truncate">내 도감</span>
               {encyclopediaList.length > 0 && (
-                <span className="absolute top-1.5 right-3 text-[9px] tabular-nums text-[var(--accent)]">
+                <span className="absolute top-1.5 right-2 text-[9px] tabular-nums text-[var(--accent)]">
                   {encyclopediaList.length}
                 </span>
               )}
@@ -7691,8 +7746,11 @@ export default function App() {
             {/* Center Spacer under + CTA */}
             <button
               type="button"
-              onClick={() => setActiveTab('photo')}
-              className={`min-h-[48px] flex flex-col items-center justify-end pb-1 text-[10px] transition ${
+              onClick={() => {
+                triggerTapHaptic();
+                setActiveTab('photo');
+              }}
+              className={`min-h-[48px] min-w-[44px] w-full flex flex-col items-center justify-end pb-1 text-[10px] transition ${
                 activeTab === 'photo'
                   ? 'text-[var(--accent)]'
                   : 'text-[var(--text-secondary)]'
@@ -7703,8 +7761,11 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => setActiveTab('toxic')}
-              className={`min-h-[48px] flex flex-col items-center justify-center gap-1 text-[11px] transition ${
+              onClick={() => {
+                triggerTapHaptic();
+                setActiveTab('toxic');
+              }}
+              className={`min-h-[48px] min-w-[44px] w-full flex flex-col items-center justify-center gap-1 px-0.5 text-[11px] transition ${
                 activeTab === 'toxic'
                   ? 'text-[var(--accent)]'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -7716,8 +7777,11 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => setActiveTab('stats')}
-              className={`relative min-h-[48px] flex flex-col items-center justify-center gap-1 text-[11px] transition ${
+              onClick={() => {
+                triggerTapHaptic();
+                setActiveTab('stats');
+              }}
+              className={`relative min-h-[48px] min-w-[44px] w-full flex flex-col items-center justify-center gap-1 px-0.5 text-[11px] transition ${
                 activeTab === 'stats'
                   ? 'text-[var(--accent)]'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -7726,7 +7790,7 @@ export default function App() {
               <BarChart3 className="w-[18px] h-[18px] shrink-0" strokeWidth={1.75} />
               <span className="truncate">안전 통계</span>
               {offlineQueue.filter((i) => !i.analyzed).length > 0 && (
-                <span className="absolute top-1.5 right-3 w-1.5 h-1.5 rounded-full bg-[var(--safe-caution)]" />
+                <span className="absolute top-1.5 right-2.5 w-1.5 h-1.5 rounded-full bg-[var(--safe-caution)]" />
               )}
             </button>
           </div>

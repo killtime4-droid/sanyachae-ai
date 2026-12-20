@@ -104,19 +104,19 @@ const SafetyStatsTab: React.FC<SafetyStatsTabProps> = ({
         </p>
       </div>
 
-      {/* 2-Column Core KPI Summary Box (1px hairline) */}
-      <div className="border-y border-[var(--border-hairline)] grid grid-cols-2 divide-x divide-[var(--border-hairline)]">
-        <div className="py-4 pr-3 flex flex-col gap-1">
-          <span className="text-xs text-[var(--text-secondary)]">총 기록</span>
-          <span className="text-2xl tabular-nums text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
+      {/* 2-Column Core KPI Summary Box (1px hairline, 360px safe) */}
+      <div className="border-y border-[var(--border-hairline)] grid grid-cols-2 divide-x divide-[var(--border-hairline)] overflow-hidden">
+        <div className="py-3.5 pr-3 flex flex-col gap-1 min-w-0">
+          <span className="text-xs text-[var(--text-secondary)] truncate">총 기록</span>
+          <span className="text-2xl tabular-nums text-[var(--text-primary)] whitespace-nowrap" style={{ fontWeight: 500 }}>
             {totalCount}
             <span className="text-xs text-[var(--text-secondary)] ml-1">건</span>
           </span>
         </div>
-        <div className="py-4 pl-4 flex flex-col gap-1">
-          <span className="text-xs text-[var(--text-secondary)]">재확인 대기</span>
+        <div className="py-3.5 pl-3.5 flex flex-col gap-1 min-w-0">
+          <span className="text-xs text-[var(--text-secondary)] truncate">재확인 대기</span>
           <span
-            className="text-2xl tabular-nums"
+            className="text-2xl tabular-nums whitespace-nowrap"
             style={{
               fontWeight: 500,
               color: pinnedCount > 0 ? 'var(--safe-caution)' : 'var(--text-primary)',
@@ -129,21 +129,21 @@ const SafetyStatsTab: React.FC<SafetyStatsTabProps> = ({
       </div>
 
       {/* Secondary 2-Col Operational Strip */}
-      <div className="grid grid-cols-2 divide-x divide-[var(--border-hairline)] border-b border-[var(--border-hairline)] -mt-6">
-        <div className="py-3 pr-3 flex items-center justify-between text-xs">
-          <span className="text-[var(--text-secondary)]">오늘 판별</span>
-          <span className="tabular-nums text-[var(--text-primary)]">{todayPhotoCount}회</span>
+      <div className="grid grid-cols-2 divide-x divide-[var(--border-hairline)] border-b border-[var(--border-hairline)] -mt-6 overflow-hidden">
+        <div className="py-3 pr-3 flex items-center justify-between gap-1.5 text-xs min-w-0">
+          <span className="text-[var(--text-secondary)] truncate">오늘 판별</span>
+          <span className="tabular-nums text-[var(--text-primary)] shrink-0 whitespace-nowrap">{todayPhotoCount}회</span>
         </div>
         <button
           type="button"
           onClick={onOpenQueue}
-          className="py-3 pl-4 flex items-center justify-between text-xs hover:bg-[var(--bg-hover)] transition text-left"
+          className="py-3 pl-3.5 flex items-center justify-between gap-1.5 text-xs hover:bg-[var(--bg-hover)] transition text-left min-w-0"
         >
-          <span className="text-[var(--text-secondary)] flex items-center gap-1.5">
-            <Archive className="w-3.5 h-3.5" />
-            <span>임시 보관</span>
+          <span className="text-[var(--text-secondary)] flex items-center gap-1 min-w-0 truncate">
+            <Archive className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">임시 보관</span>
           </span>
-          <span className="tabular-nums text-[var(--accent)] flex items-center gap-0.5">
+          <span className="tabular-nums text-[var(--accent)] flex items-center gap-0.5 shrink-0 whitespace-nowrap">
             <span>{pendingQueueCount}건</span>
             <ChevronRight className="w-3.5 h-3.5" />
           </span>
@@ -207,26 +207,26 @@ const SafetyStatsTab: React.FC<SafetyStatsTabProps> = ({
                 </span>
               </div>
 
-              {/* 1·2·3 Podium */}
-              <div className="grid grid-cols-3 gap-2 items-end pt-2 px-1">
+              {/* 1·2·3 Podium (360px safe) */}
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-2 items-end pt-2 px-0.5 overflow-hidden">
                 {podiumSlots.map((slot, idx) => {
                   if (!slot) {
-                    return <div key={`empty_${idx}`} />;
+                    return <div key={`empty_${idx}`} className="min-w-0" />;
                   }
                   const isFirst = slot.rank === 1;
                   return (
                     <div
                       key={slot.item.name}
-                      className="flex flex-col items-center text-center min-w-0"
+                      className="flex flex-col items-center text-center min-w-0 overflow-hidden"
                     >
                       <span
-                        className="text-xs text-[var(--text-primary)] truncate w-full px-1"
+                        className="text-xs text-[var(--text-primary)] truncate w-full px-0.5"
                         style={{ fontWeight: isFirst ? 500 : 400 }}
                         title={slot.item.name}
                       >
                         {slot.item.name}
                       </span>
-                      <span className="text-[11px] tabular-nums text-[var(--text-secondary)] mt-0.5 mb-2">
+                      <span className="text-[11px] tabular-nums text-[var(--text-secondary)] mt-0.5 mb-2 whitespace-nowrap">
                         {statusSymbol(slot.item.status)} {slot.item.count}건
                       </span>
                       <div

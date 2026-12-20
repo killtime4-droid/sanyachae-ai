@@ -90,8 +90,8 @@ export const SafetyDonutChart: React.FC<SafetyDonutChartProps> = ({
   onSelectStatus,
 }) => {
   const total = edible + caution + toxic;
-  const size = 120;
-  const strokeWidth = 14;
+  const size = 108;
+  const strokeWidth = 13;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
 
@@ -132,7 +132,7 @@ export const SafetyDonutChart: React.FC<SafetyDonutChartProps> = ({
   let cumulativeFraction = 0;
 
   return (
-    <div className="flex items-center gap-5 py-2">
+    <div className="flex items-center gap-3.5 sm:gap-5 py-2 overflow-hidden">
       <div className="relative shrink-0" style={{ width: size, height: size }}>
         <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
           <circle
@@ -195,9 +195,9 @@ export const SafetyDonutChart: React.FC<SafetyDonutChartProps> = ({
                 {seg.symbol} {seg.label}
               </span>
             </span>
-            <span className="tabular-nums text-[var(--text-secondary)] shrink-0">
+            <span className="tabular-nums text-[var(--text-secondary)] shrink-0 whitespace-nowrap">
               <span className="text-[var(--text-primary)]">{seg.count}건</span>
-              <span className="ml-1.5 text-[11px]">{seg.pct}%</span>
+              <span className="ml-1 text-[11px]">{seg.pct}%</span>
             </span>
           </button>
         ))}
@@ -221,9 +221,9 @@ export interface MonthlyTrendChartProps {
 
 export const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({ points }) => {
   const width = 320;
-  const height = 112;
-  const padLeft = 18;
-  const padRight = 18;
+  const height = 114;
+  const padLeft = 22;
+  const padRight = 22;
   const padTop = 18;
   const padBottom = 24;
   const plotW = width - padLeft - padRight;

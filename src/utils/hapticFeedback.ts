@@ -39,3 +39,7 @@ export function triggerSafetyHaptic(status?: 'EDIBLE' | 'CAUTION' | 'TOXIC'): vo
 export function triggerSuccessHaptic(): void {
   triggerHaptic([30]);
 }
+
+export function triggerTapHaptic(): void {
+  triggerHaptic(10);
+}
