@@ -787,7 +787,9 @@ function buildResultFromLocalSpecies(
   locale: ResolvedLocale
 ): WildEdibleResult {
   const en = locale === 'en';
-  const name = en ? entry.nameEn : entry.nameKo;
+  const name = en
+    ? (entry.nameEn || '').trim() || entry.scientificName || 'Wild Species'
+    : entry.nameKo;
   const categoryMap: Record<LocalSpeciesEntry['category'], string> = {
     '산나물': en ? 'Wild Vegetable' : '산나물',
     '약초': en ? 'Medicinal Herb' : '약초',
@@ -795,9 +797,15 @@ function buildResultFromLocalSpecies(
     '독초': en ? 'Toxic Plant' : '독초',
     '독버섯': en ? 'Toxic Mushroom' : '독버섯',
   };
-  const lookalike = en ? entry.lookalikeEn : entry.lookalikeKo;
-  const distinguish = en ? entry.distinguishEn : entry.distinguishKo;
-  const summary = en ? entry.summaryEn : entry.summaryKo;
+  const lookalike = en
+    ? (entry.lookalikeEn || '').trim() || 'Check regional look-alikes carefully.'
+    : entry.lookalikeKo;
+  const distinguish = en
+    ? (entry.distinguishEn || '').trim() || 'Inspect leaf, stem, and habitat features closely.'
+    : entry.distinguishKo;
+  const summary = en
+    ? (entry.summaryEn || '').trim() || 'Built-in field guide species entry.'
+    : entry.summaryKo;
   const isToxic = entry.safetyLevel === 'TOXIC';
   const isCaution = entry.safetyLevel === 'CAUTION';
 
@@ -2940,12 +2948,12 @@ const ResultCardView: React.FC<ResultCardProps> = ({
                 {nameCopied ? (
                   <>
                     <Check className="w-3 h-3 text-emerald-400" />
-                    <span className="text-emerald-300">복사됨</span>
+                    <span className="text-emerald-300">{en ? 'Copied' : '복사됨'}</span>
                   </>
                 ) : (
                   <>
                     <Copy className="w-3 h-3" />
-                    <span>복사</span>
+                    <span>{en ? 'Copy' : '복사'}</span>
                   </>
                 )}
               </button>
@@ -2953,10 +2961,10 @@ const ResultCardView: React.FC<ResultCardProps> = ({
                 type="button"
                 onClick={() => onCandidateClick(resData.name)}
                 className="px-2 py-1 rounded-lg bg-[#0F141B] hover:bg-[#1E2733] border border-white/[0.08] text-slate-300 hover:text-slate-100 text-[11px] font-medium flex items-center gap-1 transition"
-                title={`"${resData.name}" 통합 검색으로 2차 확인`}
+                title={en ? `Cross-check "${resData.name}" in Search` : `"${resData.name}" 통합 검색으로 2차 확인`}
               >
                 <Search className="w-3 h-3 text-emerald-400/90" />
-                <span>상세 검색</span>
+                <span>{en ? 'Search' : '상세 검색'}</span>
               </button>
               {matchedOfflineToxicName && onOpenOfflineToxicRef && (
                 <button
@@ -5084,7 +5092,7 @@ const ResultCardView: React.FC<ResultCardProps> = ({
       <div className="p-4 rounded-xl bg-[#121820] border border-white/[0.08] text-[11px] text-slate-400 leading-relaxed">
         <p className="font-semibold text-slate-300 mb-1 flex items-center gap-1.5">
           <AlertTriangle className="w-3.5 h-3.5 text-amber-400/80 shrink-0" />
-          <span>면책 및 안전 유의사항</span>
+          <span>{en ? 'Safety Disclaimer & Notice' : '면책 및 안전 유의사항'}</span>
         </p>
         {resData.disclaimer}
       </div>
@@ -5176,6 +5184,19 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.lang = locale;
+    // Instantly re-render active Local DB search card in the newly selected language
+    setSearchResult((prev) => {
+      if (!prev || prev.data_source !== 'local_db') return prev;
+      const matched = findLocalSpeciesMatch(prev.scientific_name || prev.name);
+      if (!matched) return prev;
+      const rebuilt = buildResultFromLocalSpecies(matched, locale);
+      return {
+        ...rebuilt,
+        image_url: prev.image_url ?? rebuilt.image_url,
+        image_credit: prev.image_credit ?? rebuilt.image_credit,
+        wiki_page_url: prev.wiki_page_url ?? rebuilt.wiki_page_url,
+      };
+    });
   }, [locale]);
 
   useEffect(() => {
@@ -6059,8 +6080,8 @@ export default function App() {
       };
     }
 
-    // 2. Fallback to localStorage search cache
-    const cachedMatch = searchLocalCacheByKeyword<WildEdibleResult>(queryText);
+    // 2. Fallback to locale-isolated localStorage search cache
+    const cachedMatch = searchLocalCacheByKeyword<WildEdibleResult>(queryText, locale);
     if (cachedMatch?.data) {
       return cachedMatch.data;
     }

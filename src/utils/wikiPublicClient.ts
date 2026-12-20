@@ -183,19 +183,19 @@ export async function fetchPublicWikiSummary(
 
   // Priority 1: Scientific Name lookup (reduces homonym mis-matches dramatically)
   if (cleanSci) {
-    // Try active locale first (ko.wikipedia often redirects Latin binomials to Korean botanical articles)
+    // Always query active locale host first (`en.wikipedia.org` for EN, `ko.wikipedia.org` for KO)
     const primarySciHit = await fetchSummaryFromHost(primaryLang, cleanSci);
     if (primarySciHit) {
       result = primarySciHit;
-      // If active locale hit lacks thumbnail, borrow exact Wikimedia thumbnail from en.wikipedia
-      if (!result.thumbnailUrl && primaryLang !== 'en') {
+      // Only in KO mode: if ko hit lacks thumbnail, borrow exact Wikimedia thumbnail from en.wikipedia
+      if (!result.thumbnailUrl && primaryLang === 'ko') {
         const enSciHit = await fetchSummaryFromHost('en', cleanSci);
         if (enSciHit?.thumbnailUrl) {
           result = { ...result, thumbnailUrl: enSciHit.thumbnailUrl };
         }
       }
-    } else if (primaryLang !== 'en') {
-      // Fallback to English Wikipedia by scientific name (botanical gold standard)
+    } else if (primaryLang === 'ko') {
+      // Only in KO mode: fallback to en.wikipedia by scientific name when ko lacks article
       const enSciHit = await fetchSummaryFromHost('en', cleanSci);
       if (enSciHit) {
         result = enSciHit;
@@ -203,12 +203,12 @@ export async function fetchPublicWikiSummary(
     }
   }
 
-  // Priority 2: Common / Wiki query in active locale (only when scientificName is empty or missed)
+  // Priority 2: Common / Wiki query strictly on active locale host
   if (!result && trimmed) {
     result = await fetchSummaryFromHost(primaryLang, trimmed);
   }
 
-  // Priority 3: OpenSearch in active locale to resolve exact article title
+  // Priority 3: OpenSearch strictly on active locale host
   if (!result && trimmed) {
     try {
       const searchUrl = `https://${primaryLang}.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(
@@ -231,9 +231,10 @@ export async function fetchPublicWikiSummary(
     }
   }
 
-  // Priority 4: Optional fallback query on alternate language Wikipedia
+  // Priority 4: Optional fallback query — strictly keep EN mode on en.wikipedia.org so Korean never leaks into EN!
   if (!result && options?.fallbackQuery) {
-    result = await fetchSummaryFromHost(altLang, options.fallbackQuery);
+    const fallbackHost: 'ko' | 'en' = primaryLang === 'en' ? 'en' : altLang;
+    result = await fetchSummaryFromHost(fallbackHost, options.fallbackQuery);
   }
 
   if (result) {

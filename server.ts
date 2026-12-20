@@ -346,7 +346,10 @@ async function startServer() {
         typeof currentMonth === 'number' && Number.isInteger(currentMonth) && currentMonth >= 1 && currentMonth <= 12
           ? currentMonth
           : new Date().getMonth() + 1;
-      const prompt = `당신은 대한민국 산림 생태학 및 약초·산나물·버섯 전문가입니다.
+      const englishIdentifyDirective = isEnglish
+        ? "IMPORTANT: The user's app language is English (en). Write ALL JSON string values (name, summary, key differences, warnings, edibility notes, look-alikes, culinary/prep notes) strictly in natural English. Do NOT output Korean text."
+        : '';
+      const prompt = `${englishIdentifyDirective ? `${englishIdentifyDirective}\n\n` : ''}당신은 대한민국 산림 생태학 및 약초·산나물·버섯 전문가입니다.
 [현재 계절·시기 컨텍스트] ${seasonContext} (현재 월: ${resolvedMonth}월)${habitatContextLine}${scaleContextLine}${growthStageContextLine}${sensoryContextLine}${conservativeDirective}
 제공된 ${imageList.length}장의 사진(전체 모습, 잎 앞면/뒷면, 줄기 단면, 뿌리 또는 갓 아랫면/주름살 등 다각도 촬영)을 종합 대조 분석하여 산에서 나는 것(산나물, 버섯, 약초, 야생열매, 나무순 등)을 가장 정밀하게 식별해주세요.
 최우선 안전 원칙을 적용하여:
@@ -365,7 +368,7 @@ async function startServer() {
 13. [시기 불일치 검증] 현재 월(${resolvedMonth}월)과 식별된 종의 일반적인 자연 출현 시기가 크게 다를 때만 seasonal_mismatch_warning에 짧은 경고 문구를 작성하고, 시기가 맞으면 null로 설정하세요.
 14. ${
         isEnglish
-          ? 'OUTPUT LANGUAGE: Write all descriptive text fields (name, category, basis, warnings, quick_diff, detailed_info, preparation, recipe, donguibogam, verification_questions, recommended_next_shots, key_traits, unverified_features) in clear, concise English. Keep the status enum strictly EDIBLE, CAUTION, or TOXIC.'
+          ? "IMPORTANT: The user's app language is English (en). Write ALL JSON string values (name, category, basis, summary, key differences, warnings, edibility notes, look-alikes, culinary/prep notes, quick_diff, detailed_info, preparation, recipe, donguibogam, verification_questions, recommended_next_shots, key_traits, unverified_features, disclaimer) strictly in natural English. Do NOT output Korean text. Keep the status enum strictly EDIBLE, CAUTION, or TOXIC."
           : '한국어로 정확하고 상세하게 응답하세요.'
       }`;
 
@@ -421,7 +424,10 @@ async function startServer() {
       }
 
       const seasonContext = getCurrentSeasonContext();
-      const prompt = `당신은 대한민국 산림 생태학 및 약초·산나물·버섯 전문가입니다.
+      const englishSearchDirective = isEnglish
+        ? "IMPORTANT: The user's app language is English (en). Write ALL JSON string values (name, summary, key differences, warnings, edibility notes, look-alikes, culinary/prep notes) strictly in natural English. Do NOT output Korean text."
+        : '';
+      const prompt = `${englishSearchDirective ? `${englishSearchDirective}\n\n` : ''}당신은 대한민국 산림 생태학 및 약초·산나물·버섯 전문가입니다.
 [현재 계절·시기 컨텍스트] ${seasonContext}
 사용자가 검색한 정확한 명칭("${query}")에 대해서만 철저히 분석하고 답변하세요. 다른 식물이나 버섯과 혼동하지 말고, 오직 "${query}" 자체에 대한 산나물, 버섯, 약초, 야생열매, 나무순 등의 생태, 식용 여부, 효능, 손질법, 레시피 등을 종합적으로 분석해주세요.
 최우선 안전 원칙을 엄격히 적용하여:
@@ -434,7 +440,7 @@ async function startServer() {
 7. [추가 촬영 부위 가이드] 현장에서 구별 정확도를 높이기 위해 추가로 촬영하면 좋은 핵심 부위 최대 3개를 recommended_next_shots 문자열 배열로 작성하세요.
 8. ${
         isEnglish
-          ? 'OUTPUT LANGUAGE: Write all descriptive text fields (name, category, basis, warnings, quick_diff, detailed_info, preparation, recipe, donguibogam, verification_questions, recommended_next_shots) in clear, concise English. Keep status strictly EDIBLE, CAUTION, or TOXIC.'
+          ? "IMPORTANT: The user's app language is English (en). Write ALL JSON string values (name, category, basis, summary, key differences, warnings, edibility notes, look-alikes, culinary/prep notes, quick_diff, detailed_info, preparation, recipe, donguibogam, verification_questions, recommended_next_shots, disclaimer) strictly in natural English. Do NOT output Korean text. Keep status strictly EDIBLE, CAUTION, or TOXIC."
           : '한국어로 정확하고 상세하게 응답하세요.'
       }`;
 
@@ -473,7 +479,8 @@ async function startServer() {
   // API endpoint for text-only interactive cross-verification (no image re-upload)
   app.post('/api/reverify', async (req, res) => {
     try {
-      const { previousResult, answers } = req.body;
+      const { previousResult, answers, language } = req.body;
+      const isEnglish = language === 'en';
       if (!previousResult || !Array.isArray(answers) || answers.length === 0) {
         return res.status(400).json({ error: '기존 분석 결과와 사용자 답변이 필요합니다.' });
       }
@@ -515,8 +522,13 @@ ${answerLines}
 1. 사용자의 답변을 1차 식별 결과 및 유사 독초 특징, 현재 계절과 대조하여 일치도(confidence, 0~100)와 식용 판정(status: EDIBLE / CAUTION / TOXIC)을 재산정하세요.
 2. 독초·독버섯 특징에 해당하는 답변이 하나라도 있거나, 핵심 질문에 '모름'으로 답해 불확실성이 크면 절대 식용(EDIBLE)으로 상향하지 말고 보수적으로 CAUTION 또는 TOXIC으로 유지/하향하세요.
 3. 기존 판정이 TOXIC이었던 경우, 텍스트 답변만으로 섣불리 EDIBLE로 변경하지 마세요.
-4. reverification_summary에는 사용자 답변이 판정에 어떤 영향을 주었는지 핵심만 명확히 적고, final_safety_guidance에는 현장에서 취해야 할 최종 안전 행동 지침을 한국어로 간결하게 안내하세요.
-5. basis, similar_toxic_warning, season_warning, additional_photo_request, disclaimer도 재판정 결과에 맞게 최신화하세요.`;
+4. reverification_summary에는 사용자 답변이 판정에 어떤 영향을 주었는지 핵심만 명확히 적고, final_safety_guidance에는 현장에서 취해야 할 최종 안전 행동 지침을 간결하게 안내하세요.
+5. basis, similar_toxic_warning, season_warning, additional_photo_request, disclaimer도 재판정 결과에 맞게 최신화하세요.
+6. ${
+        isEnglish
+          ? "IMPORTANT: The user's app language is English (en). Write ALL JSON string values (reverification_summary, final_safety_guidance, basis, warnings, additional_photo_request, disclaimer) strictly in natural English. Do NOT output Korean text. Keep status strictly EDIBLE, CAUTION, or TOXIC."
+          : '한국어로 간결하고 명확하게 응답하세요.'
+      }`;
 
       const response = await callGeminiWithRetry(ai, async (modelName) => {
         return await ai.models.generateContent({
@@ -610,7 +622,7 @@ ${safetyRuleText}
 [응답 형식 규칙]
 - ${
         isEnglish
-          ? 'Answer in 3–4 concise, practical sentences in clear English.'
+          ? "IMPORTANT: The user's app language is English (en). Answer strictly in natural English (3–4 concise, practical sentences). Do NOT output Korean text."
           : '반드시 3~4줄 이내로 간결하고 실용적인 한국어로 답변하세요.'
       }
 - 불필요한 인사말이나 장황한 마크다운 제목 없이 현장에서 바로 이해할 수 있게 핵심만 답하세요.

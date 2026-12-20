@@ -127,6 +127,11 @@ export function normalizeSearchCacheKey(query: string): string {
   return query.trim().toLowerCase().replace(/\s+/g, '');
 }
 
+function buildLocaleSearchCacheKey(query: string, lang: 'ko' | 'en' = getActiveLocale()): string {
+  const norm = normalizeSearchCacheKey(query);
+  return norm ? `${lang}:${norm}` : '';
+}
+
 function isQuotaError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
   const e = err as { name?: string; code?: number };
@@ -166,8 +171,11 @@ function writeSearchCache(entries: SearchCacheEntry[]): void {
   }
 }
 
-export function getCachedSearchResult<T = any>(query: string): { data: T; cachedAt: number } | null {
-  const key = normalizeSearchCacheKey(query);
+export function getCachedSearchResult<T = any>(
+  query: string,
+  lang: 'ko' | 'en' = getActiveLocale()
+): { data: T; cachedAt: number } | null {
+  const key = buildLocaleSearchCacheKey(query, lang);
   if (!key) return null;
   const entries = readSearchCache();
   const found = entries.find((e) => e.key === key);
@@ -175,8 +183,12 @@ export function getCachedSearchResult<T = any>(query: string): { data: T; cached
   return { data: found.data as T, cachedAt: found.cachedAt };
 }
 
-export function setCachedSearchResult<T = any>(query: string, data: T): void {
-  const key = normalizeSearchCacheKey(query);
+export function setCachedSearchResult<T = any>(
+  query: string,
+  data: T,
+  lang: 'ko' | 'en' = getActiveLocale()
+): void {
+  const key = buildLocaleSearchCacheKey(query, lang);
   if (!key) return;
   const entries = readSearchCache().filter((e) => e.key !== key);
   const nextEntry: SearchCacheEntry<T> = {
@@ -201,19 +213,24 @@ export function clearSearchCache(): void {
 }
 
 export function searchLocalCacheByKeyword<T = any>(
-  query: string
+  query: string,
+  lang: 'ko' | 'en' = getActiveLocale()
 ): { data: T; cachedAt: number; matchedQuery: string } | null {
   const norm = normalizeSearchCacheKey(query);
-  if (!norm) return null;
+  const localeKey = buildLocaleSearchCacheKey(query, lang);
+  if (!norm || !localeKey) return null;
 
-  const entries = readSearchCache();
-  // Exact normalized key match first
-  const exact = entries.find((e) => e.key === norm);
+  // Only search entries matching the active locale prefix (`${lang}:`)
+  const localePrefix = `${lang}:`;
+  const entries = readSearchCache().filter((e) => e.key.startsWith(localePrefix));
+
+  // Exact normalized locale-key match first
+  const exact = entries.find((e) => e.key === localeKey);
   if (exact) {
     return { data: exact.data as T, cachedAt: exact.cachedAt, matchedQuery: exact.query };
   }
 
-  // Substring match against query, name, scientific_name, or category
+  // Substring match against query, name, scientific_name, or category within same locale
   const partial = entries.find((e) => {
     const qNorm = normalizeSearchCacheKey(e.query || '');
     const nameNorm = normalizeSearchCacheKey(String(e.data?.name || ''));
@@ -347,8 +364,8 @@ export async function searchWildEdible<T = any>(
 export async function requestCustomRecipe<T = any>(query: string): Promise<T> {
   return postJson<T>(
     AI_CLIENT_CONFIG.endpoints.search,
-    { query: query.trim() },
-    '맞춤 레시피 생성에 실패했습니다.'
+    { query: query.trim(), language: getActiveLocale() },
+    getActiveLocale() === 'en' ? 'Failed to generate recipe.' : '맞춤 레시피 생성에 실패했습니다.'
   );
 }
 
