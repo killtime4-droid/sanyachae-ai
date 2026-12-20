@@ -125,6 +125,33 @@ const KO_DICT = {
   drawerUpdating: '갱신 중...',
   drawerLastBackup: '최근 백업',
 
+  // Scan (Photo) Screen
+  scanTitle: '다각도 사진 촬영 (최대 3장)',
+  scanReady: '판별 준비 완료',
+  scanRecFirst: '권장 첫 부위:',
+  scanRecNext: '권장 추가 부위:',
+  scanTakePhoto: '카메라 촬영',
+  scanChooseGallery: '갤러리 선택',
+  scanReplacePhoto: '교체',
+  scanRetakePhoto: '다시 촬영',
+  scanDeletePhoto: '사진 삭제',
+  scanHabitatTitle: '자생 환경 태그 (선택)',
+  scanLoadPrevTags: '직전 조건 불러오기',
+  scanClearSelection: '선택 해제',
+  scanScaleTitle: '크기(스케일) 기준 (선택)',
+  scanGrowthTitle: '생육 상태 (선택)',
+  scanSensoryTitle: '현장 감각 입력 (향·진액·촉감, 선택)',
+  scanSensoryScent: '향',
+  scanSensorySap: '진액',
+  scanSensoryTexture: '촉감',
+  scanRegisteredPhotos: '등록된 사진',
+  scanOnePhotoHint: '1장만 등록해도 바로 판별 가능',
+  scanResetAll: '사진·태그 초기화',
+  scanVoiceBtn: '음성',
+  scanStopBtn: '중지',
+  searchRecentTitle: '최근 검색',
+  searchPopularTitle: '추천 검색어',
+
   // Empty States & Section Headings
   emptyArchiveTitle: '저장된 도감 기록이 없습니다.',
   emptyArchiveSub: '다각도 촬영 또는 통합 검색으로 식별을 완료하면 이곳에 자동 기록됩니다.',
@@ -221,6 +248,33 @@ const EN_DICT: Record<I18nKey, string> = {
   drawerUpdating: 'Updating...',
   drawerLastBackup: 'Last Backup',
 
+  // Scan (Photo) Screen
+  scanTitle: 'Multi-angle Photo Scan (Max 3)',
+  scanReady: 'Ready to identify',
+  scanRecFirst: 'Recommended 1st angle:',
+  scanRecNext: 'Recommended next angle:',
+  scanTakePhoto: 'Take Photo',
+  scanChooseGallery: 'Choose Gallery',
+  scanReplacePhoto: 'Replace',
+  scanRetakePhoto: 'Retake',
+  scanDeletePhoto: 'Remove photo',
+  scanHabitatTitle: 'Habitat Tags (Optional)',
+  scanLoadPrevTags: 'Load Previous',
+  scanClearSelection: 'Clear',
+  scanScaleTitle: 'Size Scale (Optional)',
+  scanGrowthTitle: 'Growth Stage (Optional)',
+  scanSensoryTitle: 'Field Sensory Notes (Scent · Sap · Texture, Optional)',
+  scanSensoryScent: 'Scent',
+  scanSensorySap: 'Sap',
+  scanSensoryTexture: 'Texture',
+  scanRegisteredPhotos: 'Photos added',
+  scanOnePhotoHint: 'Ready to identify with just 1 photo',
+  scanResetAll: 'Reset Photos & Tags',
+  scanVoiceBtn: 'Voice',
+  scanStopBtn: 'Stop',
+  searchRecentTitle: 'Recent Searches',
+  searchPopularTitle: 'Suggested Searches',
+
   // Empty States & Section Headings
   emptyArchiveTitle: 'No saved archive records yet.',
   emptyArchiveSub: 'Completed scans and searches are automatically saved here for offline viewing.',
@@ -237,4 +291,87 @@ const EN_DICT: Record<I18nKey, string> = {
 
 export function t(locale: ResolvedLocale, key: I18nKey): string {
   return (locale === 'en' ? EN_DICT[key] : KO_DICT[key]) || KO_DICT[key];
+}
+
+/**
+ * Key-preserving label translations for Scan modes, slots, badges, habitat/scale/growth/sensory tags.
+ * Underlying state values stay unchanged so switching ko <-> en never resets user selections.
+ */
+const CAPTURE_LABEL_EN: Record<string, string> = {
+  // Capture modes
+  '산나물': 'Wild Vegetables',
+  '약초': 'Medicinal Herbs',
+  '버섯': 'Mushrooms',
+
+  // Slot badges
+  '필수 (대표 사진)': 'Required (Main)',
+  '권장 (독초 구별)': 'Recommended (Look-alike)',
+  '선택 (정밀 판별)': 'Optional (Detail)',
+
+  // Greens slots
+  '1. 전체 수형 · 잎 앞면': '1. Overall Form · Leaf Top',
+  '개체의 전체 수형과 잎 앞면 형태·톱니': 'Overall shape, leaf upper surface & margin serration',
+  '2. 잎 뒷면 맥 · 줄기 단면': '2. Leaf Underside · Stem Cut',
+  '잎 뒷면 엽맥·털 유무와 줄기 꺾인 단면': 'Underside veins, hairs & stem cross-section',
+  '3. 뿌리 · 어린 순 색감': '3. Root · Young Shoot Color',
+  '뿌리 형태와 어린 순·새싹의 색감': 'Root structure & color of young shoots/sprouts',
+
+  // Herbs slots
+  '1. 전초 · 꽃 · 열매': '1. Whole Plant · Flower · Fruit',
+  '식물 전체(전초)와 꽃·열매의 형태': 'Entire plant structure with flowers or berries',
+  '2. 잎 배열 · 줄기 털': '2. Leaf Arrangement · Stem Hairs',
+  '잎 배열(마주나기/어긋나기)과 줄기 털·마디': 'Opposite/alternate leaf pattern, stem hairs & nodes',
+  '3. 뿌리(뇌두) · 절단면': '3. Root Crown · Cut Surface',
+  '뿌리(뇌두) 생김새와 절단면 색·유액 여부': 'Root crown shape, cut color & presence of sap',
+
+  // Mushroom slots
+  '1. 갓 윗면 · 군생 환경': '1. Cap Top · Growing Substrate',
+  '갓 윗면 색·인편과 자라는 기질(고목·땅·낙엽)': 'Cap color/scales & substrate (deadwood, soil, leaves)',
+  '2. 갓 아랫면 주름살 · 턱받이': '2. Gills Underside · Ring',
+  '주름살 색·배열과 대의 턱받이(고리) 유무': 'Gill color/spacing & presence of stem ring (annulus)',
+  '3. 대 절단면 · 대주머니': '3. Stem Cross-section · Volva',
+  '대 절단면 변색 여부와 밑동 대주머니 형태': 'Bruising/discoloration on cut stem & base volva cup',
+
+  // Habitat tags
+  '활엽수 아래': 'Under Broadleaf Trees',
+  '침엽수 아래': 'Under Conifers',
+  '계곡·습지': 'Valley · Wetland',
+  '양지·풀밭': 'Sunny Meadow',
+  '고사목·썩은 나무': 'Deadwood · Rotting Log',
+  '바위틈·이끼': 'Rock Crevice · Moss',
+
+  // Size scale
+  '크기 미지정': 'Unspecified',
+  '동전 이하(소형)': 'Coin-sized or smaller',
+  '손가락 크기': 'Finger-sized',
+  '손바닥 크기 이상': 'Palm-sized or larger',
+
+  // Growth stage
+  '어린 순': 'Young Shoot',
+  '성체·잎 전개': 'Mature · Open Leaves',
+  '꽃·열매 있음': 'Flowering / Fruiting',
+  '시듦·변색': 'Wilted / Discolored',
+
+  // Sensory: Scent
+  '무취': 'Odorless',
+  '마늘·파향': 'Garlic / Onion Scent',
+  '미나리·풀향': 'Herbal / Grassy',
+  '불쾌·역한 향': 'Foul / Pungent',
+
+  // Sensory: Sap
+  '진액 없음': 'No Sap',
+  '투명': 'Clear',
+  '흰색(유액)': 'Milky White',
+  '노랑·주황': 'Yellow / Orange',
+
+  // Sensory: Texture
+  '매끈함': 'Smooth',
+  '털 있음': 'Hairy / Fuzzy',
+  '끈적·미끈': 'Sticky / Slimy',
+  '거침': 'Rough',
+};
+
+export function translateCaptureLabel(locale: ResolvedLocale, koLabel: string): string {
+  if (locale !== 'en') return koLabel;
+  return CAPTURE_LABEL_EN[koLabel] || koLabel;
 }

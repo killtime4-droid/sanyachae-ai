@@ -105,6 +105,7 @@ import {
   resolveLocale,
   saveLocaleSetting,
   t,
+  translateCaptureLabel,
 } from './i18n.ts';
 import ImageLightboxModal, { LightboxImageData } from './components/ImageLightboxModal.tsx';
 import EmergencyGuideModal from './components/EmergencyGuideModal.tsx';
@@ -6553,7 +6554,7 @@ export default function App() {
                         : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
                     }`}
                   >
-                    {mode.label}
+                    {translateCaptureLabel(locale, mode.label)}
                   </button>
                 ))}
               </div>
@@ -6563,21 +6564,24 @@ export default function App() {
                 const modeCfg =
                   CAPTURE_GUIDE_MODES.find((m) => m.id === captureGuideMode) || CAPTURE_GUIDE_MODES[0];
                 const nextEmpty = photoSlots.find((s) => s.data === null);
-                const nextLabel = nextEmpty
-                  ? (modeCfg.slots[nextEmpty.slotId]?.title || nextEmpty.title).replace(/^\d+\.\s*/, '')
+                const nextRawTitle = nextEmpty
+                  ? modeCfg.slots[nextEmpty.slotId]?.title || nextEmpty.title
+                  : '';
+                const nextLabel = nextRawTitle
+                  ? translateCaptureLabel(locale, nextRawTitle).replace(/^\d+\.\s*/, '')
                   : '';
                 return (
                   <div className="px-2.5 py-1.5 rounded-lg bg-[#0F141B]/70 border border-white/[0.06] text-[11px] flex items-center justify-between gap-2">
                     <span className="truncate text-slate-300">
                       <span className="font-mono font-semibold text-slate-100">
-                        촬영 {uploadedCount}/3
+                        {locale === 'en' ? `Photos ${uploadedCount}/3` : `촬영 ${uploadedCount}/3`}
                       </span>
                       <span className="text-slate-500 mx-1.5">·</span>
                       {uploadedCount === 3 ? (
-                        <span className="text-emerald-300/90 font-medium">판별 준비 완료</span>
+                        <span className="text-emerald-300/90 font-medium">{t(locale, 'scanReady')}</span>
                       ) : (
                         <span className="text-slate-400">
-                          권장 {uploadedCount === 0 ? '첫' : '추가'} 부위:{' '}
+                          {uploadedCount === 0 ? t(locale, 'scanRecFirst') : t(locale, 'scanRecNext')}{' '}
                           <span className="text-slate-200">{nextLabel}</span>
                         </span>
                       )}
@@ -6595,8 +6599,9 @@ export default function App() {
                   const modeConfig =
                     CAPTURE_GUIDE_MODES.find((m) => m.id === captureGuideMode) || CAPTURE_GUIDE_MODES[0];
                   const slotGuide = modeConfig.slots[slot.slotId];
-                  const displayTitle = slotGuide?.title || slot.title;
-                  const displaySubtitle = slotGuide?.subtitle || slot.subtitle;
+                  const displayTitle = translateCaptureLabel(locale, slotGuide?.title || slot.title);
+                  const displaySubtitle = translateCaptureLabel(locale, slotGuide?.subtitle || slot.subtitle);
+                  const displayTag = translateCaptureLabel(locale, slot.tag);
 
                   return (
                     <div
@@ -6614,7 +6619,7 @@ export default function App() {
                     >
                       <div className="flex items-start justify-between gap-2 mb-1.5">
                         <div>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="text-xs font-semibold text-slate-100">{displayTitle}</span>
                             <span
                               className={`text-[10px] px-1.5 py-0.5 rounded-md font-medium ${
@@ -6625,7 +6630,7 @@ export default function App() {
                                   : 'bg-white/[0.04] text-slate-400 border border-white/[0.06]'
                               }`}
                             >
-                              {slot.tag}
+                              {displayTag}
                             </span>
                           </div>
                           <p className="text-[11px] text-slate-400/85 mt-0.5 leading-snug">{displaySubtitle}</p>
@@ -6636,7 +6641,7 @@ export default function App() {
                             type="button"
                             onClick={() => removeSlotPhoto(slot.slotId)}
                             className="p-1 rounded-lg bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 transition shrink-0"
-                            title="사진 삭제"
+                            title={t(locale, 'scanDeletePhoto')}
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
@@ -6648,21 +6653,21 @@ export default function App() {
                           <div className="relative w-full h-40 rounded-xl overflow-hidden bg-[#121820] border border-white/[0.08] flex items-center justify-center p-1">
                             <img
                               src={slot.previewUrl!}
-                              alt={slot.title}
+                              alt={displayTitle}
                               onClick={() =>
                                 setLightboxImage({
                                   src: slot.previewUrl!,
-                                  alt: slot.title,
-                                  caption: slot.title,
-                                  badge: slot.tag,
+                                  alt: displayTitle,
+                                  caption: displayTitle,
+                                  badge: displayTag,
                                 })
                               }
-                              title="클릭하여 크게 보기"
+                              title={locale === 'en' ? 'Tap to enlarge' : '클릭하여 크게 보기'}
                               className="w-full h-full object-contain rounded-lg cursor-zoom-in"
                             />
                             {slot.compressionInfo && (
                               <div className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/75 border border-emerald-500/30 text-[10px] text-emerald-300 font-mono backdrop-blur-sm">
-                                압축 {formatBytes(slot.compressionInfo.originalBytes)} → {formatBytes(slot.compressionInfo.compressedBytes)}
+                                {locale === 'en' ? 'Compressed' : '압축'} {formatBytes(slot.compressionInfo.originalBytes)} → {formatBytes(slot.compressionInfo.compressedBytes)}
                                 {slot.compressionInfo.savedPercent > 0 ? ` (-${slot.compressionInfo.savedPercent}%)` : ''}
                               </div>
                             )}
@@ -6670,8 +6675,8 @@ export default function App() {
                               type="button"
                               onClick={() => removeSlotPhoto(slot.slotId)}
                               className="absolute top-2 right-2 p-1.5 rounded-lg bg-black/75 hover:bg-black text-slate-200 hover:text-rose-300 border border-white/15 backdrop-blur-md transition"
-                              title={`${slot.slotId}번 슬롯 사진 삭제`}
-                              aria-label={`${slot.slotId}번 슬롯 사진 삭제`}
+                              title={t(locale, 'scanDeletePhoto')}
+                              aria-label={t(locale, 'scanDeletePhoto')}
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>
@@ -6684,7 +6689,7 @@ export default function App() {
                                 }}
                                 className="px-2 py-1 bg-black/80 hover:bg-black text-slate-200 text-[10px] rounded-md backdrop-blur-md border border-white/15 transition flex items-center gap-1"
                               >
-                                <Upload className="w-3 h-3" /> 교체
+                                <Upload className="w-3 h-3" /> {t(locale, 'scanReplacePhoto')}
                               </button>
                               <button
                                 type="button"
@@ -6694,7 +6699,7 @@ export default function App() {
                                 }}
                                 className="px-2.5 py-1 bg-black/80 hover:bg-black text-slate-200 text-[10px] rounded-md backdrop-blur-md border border-white/15 transition flex items-center gap-1"
                               >
-                                <Camera className="w-3 h-3" /> 다시 촬영
+                                <Camera className="w-3 h-3" /> {t(locale, 'scanRetakePhoto')}
                               </button>
                             </div>
                           </div>
@@ -6719,7 +6724,7 @@ export default function App() {
                                 : 'bg-[#1A232E] hover:bg-[#222E3C] text-slate-200 border-white/[0.1]'
                             }`}
                           >
-                            <Camera className={`w-3.5 h-3.5 ${isPrimarySlot ? 'text-white' : 'text-slate-300'}`} /> 카메라 촬영
+                            <Camera className={`w-3.5 h-3.5 ${isPrimarySlot ? 'text-white' : 'text-slate-300'}`} /> {t(locale, 'scanTakePhoto')}
                           </button>
                           <button
                             type="button"
@@ -6729,7 +6734,7 @@ export default function App() {
                             }}
                             className="flex-1 py-1.5 px-3 bg-[#121820] hover:bg-[#1A232E] text-slate-300 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 transition border border-white/[0.08]"
                           >
-                            <Upload className="w-3.5 h-3.5 text-slate-400" /> 갤러리 선택
+                            <Upload className="w-3.5 h-3.5 text-slate-400" /> {t(locale, 'scanChooseGallery')}
                           </button>
                         </div>
                       )}
@@ -6741,7 +6746,7 @@ export default function App() {
               {/* Optional Habitat Context Tags */}
               <div className="flex flex-col gap-1.5 pt-1.5 border-t border-white/[0.06]">
                 <div className="flex items-center justify-between gap-2 text-[11px] flex-wrap">
-                  <span className="text-slate-400 font-medium">자생 환경 태그 (선택)</span>
+                  <span className="text-slate-400 font-medium">{t(locale, 'scanHabitatTitle')}</span>
                   <div className="flex items-center gap-2">
                     {lastIdentifiedTags && (
                       <button
@@ -6762,12 +6767,15 @@ export default function App() {
                             setSensoryOpen(true);
                           }
                           triggerSuccessHaptic();
-                          showToast('직전 판별의 현장 조건 태그를 불러왔습니다.');
+                          showToast(
+                            locale === 'en'
+                              ? 'Loaded tags from previous scan.'
+                              : '직전 판별의 현장 조건 태그를 불러왔습니다.'
+                          );
                         }}
                         className="px-2 py-0.5 rounded-md bg-[#0F141B] hover:bg-[#1E2733] border border-white/[0.08] text-slate-300 text-[10px] font-medium transition"
-                        title="방금 전 판별에 사용했던 모드·환경·크기·감각 태그를 한 번에 채웁니다"
                       >
-                        직전 조건 불러오기
+                        {t(locale, 'scanLoadPrevTags')}
                       </button>
                     )}
                     {selectedHabitatTags.length > 0 && (
@@ -6776,7 +6784,7 @@ export default function App() {
                         onClick={() => setSelectedHabitatTags([])}
                         className="text-slate-500 hover:text-slate-300 transition"
                       >
-                        선택 해제 ({selectedHabitatTags.length})
+                        {t(locale, 'scanClearSelection')} ({selectedHabitatTags.length})
                       </button>
                     )}
                   </div>
@@ -6791,7 +6799,7 @@ export default function App() {
                         aria-pressed={isSelected}
                         onClick={() =>
                           setSelectedHabitatTags((prev) =>
-                            prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+                            prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag]
                           )
                         }
                         className={`text-[11px] px-2.5 py-1 rounded-lg border transition font-medium ${
@@ -6800,7 +6808,7 @@ export default function App() {
                             : 'bg-[#0F141B] hover:bg-[#1E2733] border-white/[0.08] text-slate-300'
                         }`}
                       >
-                        {tag}
+                        {translateCaptureLabel(locale, tag)}
                       </button>
                     );
                   })}
@@ -6809,7 +6817,7 @@ export default function App() {
 
               {/* Optional Size Scale Reference Chips */}
               <div className="flex flex-col gap-1.5 pt-1.5 border-t border-white/[0.06]">
-                <span className="text-[11px] text-slate-400 font-medium">크기(스케일) 기준 (선택)</span>
+                <span className="text-[11px] text-slate-400 font-medium">{t(locale, 'scanScaleTitle')}</span>
                 <div className="flex flex-wrap gap-1.5">
                   {SIZE_SCALE_OPTIONS.map((scaleOption) => {
                     const isSelected = selectedSizeScale === scaleOption;
@@ -6825,7 +6833,7 @@ export default function App() {
                             : 'bg-[#0F141B] hover:bg-[#1E2733] border-white/[0.08] text-slate-300'
                         }`}
                       >
-                        {scaleOption}
+                        {translateCaptureLabel(locale, scaleOption)}
                       </button>
                     );
                   })}
@@ -6834,7 +6842,7 @@ export default function App() {
 
               {/* Optional Growth Stage (Maturity) Chips */}
               <div className="flex flex-col gap-1.5 pt-1.5 border-t border-white/[0.06]">
-                <span className="text-[11px] text-slate-400 font-medium">생육 상태 (선택)</span>
+                <span className="text-[11px] text-slate-400 font-medium">{t(locale, 'scanGrowthTitle')}</span>
                 <div className="flex flex-wrap gap-1.5">
                   {GROWTH_STAGE_OPTIONS.map((stage) => {
                     const isSelected = selectedGrowthStage === stage;
@@ -6850,7 +6858,7 @@ export default function App() {
                             : 'bg-[#0F141B] hover:bg-[#1E2733] border-white/[0.08] text-slate-300'
                         }`}
                       >
-                        {stage}
+                        {translateCaptureLabel(locale, stage)}
                       </button>
                     );
                   })}
@@ -6869,7 +6877,7 @@ export default function App() {
                       className="w-full flex items-center justify-between text-[11px] text-slate-400 hover:text-slate-200 transition py-0.5"
                     >
                       <span className="font-medium flex items-center gap-1.5">
-                        <span>현장 감각 입력 (향·진액·촉감, 선택)</span>
+                        <span>{t(locale, 'scanSensoryTitle')}</span>
                         {sensoryCount > 0 && (
                           <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-emerald-300 font-mono">
                             {sensoryCount}
@@ -6886,7 +6894,7 @@ export default function App() {
                     {sensoryOpen && (
                       <div className="mt-2 flex flex-col gap-2 bg-[#0F141B] border border-white/[0.06] rounded-xl p-2.5">
                         <div className="flex flex-col gap-1">
-                          <span className="text-[10px] text-slate-400 font-medium">향</span>
+                          <span className="text-[10px] text-slate-400 font-medium">{t(locale, 'scanSensoryScent')}</span>
                           <div className="flex flex-wrap gap-1">
                             {SENSORY_SCENT_OPTIONS.map((opt) => {
                               const active = sensoryScent === opt;
@@ -6902,7 +6910,7 @@ export default function App() {
                                       : 'bg-[#161D26] hover:bg-[#1E2733] border-white/[0.08] text-slate-300'
                                   }`}
                                 >
-                                  {opt}
+                                  {translateCaptureLabel(locale, opt)}
                                 </button>
                               );
                             })}
@@ -6910,7 +6918,7 @@ export default function App() {
                         </div>
 
                         <div className="flex flex-col gap-1">
-                          <span className="text-[10px] text-slate-400 font-medium">진액</span>
+                          <span className="text-[10px] text-slate-400 font-medium">{t(locale, 'scanSensorySap')}</span>
                           <div className="flex flex-wrap gap-1">
                             {SENSORY_SAP_OPTIONS.map((opt) => {
                               const active = sensorySap === opt;
@@ -6926,7 +6934,7 @@ export default function App() {
                                       : 'bg-[#161D26] hover:bg-[#1E2733] border-white/[0.08] text-slate-300'
                                   }`}
                                 >
-                                  {opt}
+                                  {translateCaptureLabel(locale, opt)}
                                 </button>
                               );
                             })}
@@ -6934,7 +6942,7 @@ export default function App() {
                         </div>
 
                         <div className="flex flex-col gap-1">
-                          <span className="text-[10px] text-slate-400 font-medium">촉감</span>
+                          <span className="text-[10px] text-slate-400 font-medium">{t(locale, 'scanSensoryTexture')}</span>
                           <div className="flex flex-wrap gap-1">
                             {SENSORY_TEXTURE_OPTIONS.map((opt) => {
                               const active = sensoryTexture === opt;
@@ -6950,7 +6958,7 @@ export default function App() {
                                       : 'bg-[#161D26] hover:bg-[#1E2733] border-white/[0.08] text-slate-300'
                                   }`}
                                 >
-                                  {opt}
+                                  {translateCaptureLabel(locale, opt)}
                                 </button>
                               );
                             })}
@@ -6964,8 +6972,13 @@ export default function App() {
 
               {/* Status Indicator */}
               <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1.5 border-t border-white/[0.06]">
-                <span>등록된 사진 <strong className="text-slate-200 font-mono">{uploadedCount}장</strong></span>
-                <span className="text-slate-500">1장만 등록해도 바로 판별 가능</span>
+                <span>
+                  {t(locale, 'scanRegisteredPhotos')}{' '}
+                  <strong className="text-slate-200 font-mono">
+                    {uploadedCount}{locale === 'en' ? '' : '장'}
+                  </strong>
+                </span>
+                <span className="text-slate-500">{t(locale, 'scanOnePhotoHint')}</span>
               </div>
             </div>
 
@@ -7315,12 +7328,12 @@ export default function App() {
                   {isSearchListening ? (
                     <>
                       <MicOff className="w-4 h-4" />
-                      <span>중지</span>
+                      <span>{t(locale, 'scanStopBtn')}</span>
                     </>
                   ) : (
                     <>
                       <Mic className="w-4 h-4 text-emerald-400/90" />
-                      <span>음성</span>
+                      <span>{t(locale, 'scanVoiceBtn')}</span>
                     </>
                   )}
                 </button>
@@ -7341,7 +7354,9 @@ export default function App() {
               {/* Recent Searches Local Chips (Max 8, Offline Ready) */}
               {recentSearches.length > 0 && (
                 <div className="flex flex-col gap-1.5 pt-0.5">
-                  <span className="text-[11px] text-slate-400 font-medium">최근 검색</span>
+                  <span className="text-[11px] text-slate-400 font-medium">
+                    {t(locale, 'searchRecentTitle')}
+                  </span>
                   <div className="flex flex-wrap gap-1.5">
                     {recentSearches.map((term) => (
                       <div
@@ -7407,7 +7422,9 @@ export default function App() {
 
               {/* Popular Search Chips */}
               <div className="flex flex-col gap-1.5 pt-1">
-                <span className="text-[11px] text-slate-400 font-medium">추천 검색어</span>
+                <span className="text-[11px] text-slate-400 font-medium">
+                  {t(locale, 'searchPopularTitle')}
+                </span>
                 <div className="flex flex-wrap gap-1.5">
                   {POPULAR_SEARCHES.map((term) => (
                     <button
