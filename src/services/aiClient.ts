@@ -13,6 +13,7 @@
 import { recordSystemEvent } from '../utils/systemEventLog.ts';
 import { getActiveLocale } from '../i18n.ts';
 import { getStoredGeminiApiKey } from '../utils/apiKeyStorage.ts';
+import { buildFeedbackPromptContext } from '../utils/feedbackInjector.ts';
 
 export const AI_CLIENT_CONFIG = {
   baseUrl: (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, ''),
@@ -900,6 +901,7 @@ export async function identifyImages<T = any>(
     growthStage?: string;
     sensoryNotes?: SensoryNotesInput;
     conservativeMode?: boolean;
+    feedbackRules?: string;
     currentMonth: number;
     language: 'ko' | 'en';
   } = {
@@ -936,6 +938,12 @@ export async function identifyImages<T = any>(
     payload.conservativeMode = true;
   }
 
+  // Constellation Phase 4: Inject up to 20 concise user correction/exception rules (<= 1,200 chars)
+  const feedbackCtx = buildFeedbackPromptContext();
+  if (feedbackCtx.text) {
+    payload.feedbackRules = feedbackCtx.text;
+  }
+
   // Direct Gemini REST API path when user configured a personal key in Settings (works on GitHub Pages)
   const localApiKey = getStoredGeminiApiKey();
   if (localApiKey) {
@@ -965,7 +973,7 @@ export async function identifyImages<T = any>(
     }
 You are a Korean forest ecology, wild edible plants, medicinal herbs, and mycology safety specialist.
 Current date/season: ${getClientSeasonContext()}
-${contextLines.length ? `Field context:\n${contextLines.join('\n')}\n` : ''}
+${contextLines.length ? `Field context:\n${contextLines.join('\n')}\n` : ''}${feedbackCtx.text ? `${feedbackCtx.text}\n` : ''}
 Analyze the provided ${images.length} photo(s) thoroughly and return ONLY a single valid JSON object matching this exact schema (no markdown, no extra prose):
 ${DIRECT_WILD_EDIBLE_JSON_SHAPE}
 Safety rules:

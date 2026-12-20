@@ -351,7 +351,7 @@ async function startServer() {
   // API endpoint for photo identification
   app.post('/api/identify', async (req, res) => {
     try {
-      const { image, mimeType, images, habitatTags, sizeScale, growthStage, sensoryNotes, conservativeMode, currentMonth, language } = req.body;
+      const { image, mimeType, images, habitatTags, sizeScale, growthStage, sensoryNotes, conservativeMode, feedbackRules, currentMonth, language } = req.body;
       const isEnglish = language === 'en';
       
       const imageList: Array<{ data: string; mimeType: string }> = [];
@@ -415,6 +415,10 @@ async function startServer() {
       const conservativeDirective = Boolean(conservativeMode)
         ? `\n[보수적 2차 교차 검증 모드] 독성·유사 혼동 종 가능성을 최우선으로 의심하고, 사진에서 명확히 확인되지 않는 부위는 절대 추측하지 말고 반드시 unverified_features에 분리하세요. 조금이라도 모호하거나 치명적 독초·독버섯과 혼동될 여지가 있으면 status를 CAUTION 또는 TOXIC으로 보수적으로 판정하고, 일치도(confidence)를 엄격하게 낮춰 평가하세요.`
         : '';
+      const sanitizedFeedbackRules =
+        typeof feedbackRules === 'string' && feedbackRules.trim().length > 0
+          ? `\n${feedbackRules.trim().slice(0, 1200)}`
+          : '';
 
       const seasonContext = getCurrentSeasonContext();
       const resolvedMonth =
@@ -425,7 +429,7 @@ async function startServer() {
         ? "IMPORTANT: The user's app language is English (en). Write ALL JSON string values (name, summary, key differences, warnings, edibility notes, look-alikes, culinary/prep notes) strictly in natural English. Do NOT output Korean text."
         : '';
       const prompt = `${englishIdentifyDirective ? `${englishIdentifyDirective}\n\n` : ''}당신은 대한민국 산림 생태학 및 약초·산나물·버섯 전문가입니다.
-[현재 계절·시기 컨텍스트] ${seasonContext} (현재 월: ${resolvedMonth}월)${habitatContextLine}${scaleContextLine}${growthStageContextLine}${sensoryContextLine}${conservativeDirective}
+[현재 계절·시기 컨텍스트] ${seasonContext} (현재 월: ${resolvedMonth}월)${habitatContextLine}${scaleContextLine}${growthStageContextLine}${sensoryContextLine}${conservativeDirective}${sanitizedFeedbackRules}
 제공된 ${imageList.length}장의 사진(전체 모습, 잎 앞면/뒷면, 줄기 단면, 뿌리 또는 갓 아랫면/주름살 등 다각도 촬영)을 종합 대조 분석하여 산에서 나는 것(산나물, 버섯, 약초, 야생열매, 나무순 등)을 가장 정밀하게 식별해주세요.
 최우선 안전 원칙을 적용하여:
 1. 식용 가능(EDIBLE), 주의/재촬영(CAUTION), 독성/식용불가(TOXIC) 중 하나의 status를 정확히 판정하세요.

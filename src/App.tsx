@@ -3153,6 +3153,55 @@ const ResultCardView: React.FC<ResultCardProps> = ({
         </div>
       )}
 
+      {/* Constellation Phase 4: Priority External Expert Links for Mismatch / TOXIC / CAUTION */}
+      {(() => {
+        const expertSci = (
+          resData.scientific_name ||
+          gbifMatch?.canonicalName ||
+          gbifMatch?.scientificName ||
+          ''
+        ).trim();
+        const isPriorityVerify =
+          resData.cross_check?.status === 'mismatch' ||
+          resData.status === 'TOXIC' ||
+          resData.status === 'CAUTION';
+        if (!expertSci || !isPriorityVerify) return null;
+        const inatUrl = `https://www.inaturalist.org/taxa/search?q=${encodeURIComponent(expertSci)}`;
+        const gbifUrl = gbifMatch?.usageKey
+          ? `https://www.gbif.org/species/${gbifMatch.usageKey}`
+          : `https://www.gbif.org/species/search?q=${encodeURIComponent(expertSci)}`;
+        return (
+          <div className="border-y border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2.5 flex flex-col gap-1.5">
+            <span className="text-[11px] text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
+              {t(locale, 'expertVerifyPriorityHeading')}
+            </span>
+            <div className="flex items-center gap-3 flex-wrap text-xs">
+              <a
+                href={inatUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[var(--accent)] hover:opacity-80 transition"
+                style={{ fontWeight: 500 }}
+              >
+                <span>{t(locale, 'expertInatLink')}</span>
+                <ExternalLink className="w-3 h-3 shrink-0" />
+              </a>
+              <span className="text-[var(--border-hairline)]">|</span>
+              <a
+                href={gbifUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[var(--accent)] hover:opacity-80 transition"
+                style={{ fontWeight: 500 }}
+              >
+                <span>{t(locale, 'expertGbifLink')}</span>
+                <ExternalLink className="w-3 h-3 shrink-0" />
+              </a>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Top 3-Line Quick Briefing Card (Outdoor At-a-Glance) */}
       <div
         className={`rounded-2xl p-4 border flex flex-col gap-2.5 ${
@@ -5818,6 +5867,55 @@ const ResultCardView: React.FC<ResultCardProps> = ({
           </button>
         </div>
       )}
+
+      {/* Constellation Phase 4: External Expert Links (calm bottom bar for EDIBLE non-mismatch) */}
+      {(() => {
+        const expertSci = (
+          resData.scientific_name ||
+          gbifMatch?.canonicalName ||
+          gbifMatch?.scientificName ||
+          ''
+        ).trim();
+        const isPriorityVerify =
+          resData.cross_check?.status === 'mismatch' ||
+          resData.status === 'TOXIC' ||
+          resData.status === 'CAUTION';
+        if (!expertSci || isPriorityVerify) return null;
+        const inatUrl = `https://www.inaturalist.org/taxa/search?q=${encodeURIComponent(expertSci)}`;
+        const gbifUrl = gbifMatch?.usageKey
+          ? `https://www.gbif.org/species/${gbifMatch.usageKey}`
+          : `https://www.gbif.org/species/search?q=${encodeURIComponent(expertSci)}`;
+        return (
+          <div className="pt-2.5 border-t border-[var(--border-hairline)] flex flex-col gap-1.5">
+            <span className="text-[11px] text-[var(--text-secondary)]" style={{ fontWeight: 500 }}>
+              {t(locale, 'expertVerifyHeading')}
+            </span>
+            <div className="flex items-center gap-3 flex-wrap text-xs">
+              <a
+                href={inatUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[var(--accent)] hover:opacity-80 transition"
+                style={{ fontWeight: 400 }}
+              >
+                <span>{t(locale, 'expertInatLink')}</span>
+                <ExternalLink className="w-3 h-3 shrink-0" />
+              </a>
+              <span className="text-[var(--border-hairline)]">|</span>
+              <a
+                href={gbifUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[var(--accent)] hover:opacity-80 transition"
+                style={{ fontWeight: 400 }}
+              >
+                <span>{t(locale, 'expertGbifLink')}</span>
+                <ExternalLink className="w-3 h-3 shrink-0" />
+              </a>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Accuracy Feedback & Inline Override Loop */}
       <div className="pt-3 border-t border-[var(--border-hairline)] flex flex-col gap-2.5">

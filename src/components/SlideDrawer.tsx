@@ -42,6 +42,7 @@ import {
   runConstellationIntegrityCheck,
   type ConstellationStatusReport,
 } from '../utils/safetyValidator.ts';
+import { getInjectedRuleCount } from '../utils/feedbackInjector.ts';
 import { AppLocaleSetting, ResolvedLocale, t } from '../i18n.ts';
 
 const ESTIMATED_LOCAL_STORAGE_QUOTA_BYTES = 5 * 1024 * 1024;
@@ -164,6 +165,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
   const [constellationStatus, setConstellationStatus] = useState<ConstellationStatusReport>(() =>
     getConstellationStatus()
   );
+  const [injectedRuleCount, setInjectedRuleCount] = useState<number>(() => getInjectedRuleCount());
 
   useEffect(() => {
     if (!open) return;
@@ -202,6 +204,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
     setStoredPlantNetKey(getStoredPlantNetApiKey());
     setUserDbStats(getUserDbStats());
     setConstellationStatus(getConstellationStatus());
+    setInjectedRuleCount(getInjectedRuleCount());
     setApiKeyEditing(false);
     setApiKeyDraft('');
     setPlantNetEditing(false);
@@ -281,6 +284,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
     const report = runConstellationIntegrityCheck();
     setConstellationStatus(report);
     setUserDbStats(getUserDbStats());
+    setInjectedRuleCount(getInjectedRuleCount());
     onShowToast?.(t(locale, 'toastIntegrityDone'));
   };
 
@@ -877,6 +881,11 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                   ? `Blocked ${constellationStatus.conflictBlockedCount} · Deduped ${constellationStatus.dedupedCount} · GBIF ${constellationStatus.gbifCacheCount}`
                   : `충돌 차단 ${constellationStatus.conflictBlockedCount}건 · 중복 정리 ${constellationStatus.dedupedCount}건 · GBIF ${constellationStatus.gbifCacheCount}건`}
               </p>
+              <p className="text-[11px] tabular-nums text-[var(--text-secondary)]" style={{ fontWeight: 400 }}>
+                {en
+                  ? `${t(locale, 'drawerInjectedRulesLabel')} ${injectedRuleCount}`
+                  : `${t(locale, 'drawerInjectedRulesLabel')} ${injectedRuleCount}건`}
+              </p>
               {(constellationStatus.repairedCount > 0 || constellationStatus.cacheAnomalyCount > 0) && (
                 <p className="text-[11px] tabular-nums text-[var(--text-secondary)]" style={{ fontWeight: 400 }}>
                   {en
@@ -1293,8 +1302,8 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
             <div className="flex items-center justify-between gap-2">
               <span className="text-[var(--text-primary)] truncate">
                 {en
-                  ? 'Sanyachae AI · Field Guide v5.3 (Constellation 3)'
-                  : '산야채-ai · Field Guide v5.3 (성좌 3차)'}
+                  ? 'Sanyachae AI · Field Guide v5.4 (Constellation 4)'
+                  : '산야채-ai · Field Guide v5.4 (성좌 4차)'}
               </span>
               <button
                 type="button"

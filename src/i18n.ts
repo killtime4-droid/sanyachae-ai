@@ -345,6 +345,13 @@ const KO_DICT = {
   drawerPlantNetKeySavedToast: 'Pl@ntNet API 키가 로컬 기기에 저장되었습니다.',
   drawerPlantNetKeyDeletedToast: '저장된 Pl@ntNet API 키를 삭제했습니다.',
   drawerPlantNetKeyHint: '입력 시 사진 판별에서 Gemini와 Pl@ntNet을 동시에 교차 검증합니다.',
+
+  // Constellation Phase 4: Feedback Prompt Injection & External Expert Links (성좌 4차)
+  expertVerifyHeading: '외부 전문가 교차 확인',
+  expertVerifyPriorityHeading: '주의 — 외부 전문가·도감 교차 확인 권장',
+  expertInatLink: 'iNaturalist 관측·전문가 확인',
+  expertGbifLink: 'GBIF 분류·분포 상세',
+  drawerInjectedRulesLabel: '주입 규칙',
 } as const;
 
 export type I18nKey = keyof typeof KO_DICT;
@@ -649,6 +656,13 @@ const EN_DICT: Record<I18nKey, string> = {
   drawerPlantNetKeySavedToast: 'Pl@ntNet API key saved locally on this device.',
   drawerPlantNetKeyDeletedToast: 'Saved Pl@ntNet API key removed.',
   drawerPlantNetKeyHint: 'When set, photo scans cross-check Gemini and Pl@ntNet simultaneously.',
+
+  // Constellation Phase 4: Feedback Prompt Injection & External Expert Links (성좌 4차)
+  expertVerifyHeading: 'External Expert Verification',
+  expertVerifyPriorityHeading: 'Caution — Verify with External Experts',
+  expertInatLink: 'iNaturalist Observations & Experts',
+  expertGbifLink: 'GBIF Taxonomy & Distribution',
+  drawerInjectedRulesLabel: 'Injected Rules',
 };
 
 export function t(locale: ResolvedLocale, key: I18nKey): string {
