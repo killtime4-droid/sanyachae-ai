@@ -1,0 +1,656 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Archive,
+  BookOpen,
+  ChevronRight,
+  Clock,
+  Download,
+  FileUp,
+  Moon,
+  PhoneCall,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  Sun,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { OFFLINE_TOXIC_REFERENCE_PAIRS } from '../utils/offlineToxicReference.ts';
+import { formatSystemEventTime, getSystemEventLogs } from '../utils/systemEventLog.ts';
+
+const ESTIMATED_LOCAL_STORAGE_QUOTA_BYTES = 5 * 1024 * 1024;
+
+function measureLocalStorageBytes(): number {
+  try {
+    let totalBytes = 0;
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key) continue;
+      const val = localStorage.getItem(key) || '';
+      totalBytes += (key.length + val.length) * 2;
+    }
+    return totalBytes;
+  } catch {
+    return 0;
+  }
+}
+
+export interface SlideDrawerProps {
+  open: boolean;
+  onClose: () => void;
+  isOnline: boolean;
+  theme: 'light' | 'dark';
+  onToggleTheme: () => void;
+  fontScale: 'normal' | 'large';
+  onChangeFontScale: (scale: 'normal' | 'large') => void;
+  lowPowerMode: boolean;
+  onToggleLowPowerMode: (enabled: boolean) => void;
+  encyclopediaCount: number;
+  searchCacheCount: number;
+  pendingQueueCount: number;
+  totalQueueCount: number;
+  todayPhotoCount: number;
+  onOpenQueueTab: () => void;
+  onExport: () => void;
+  onExportLight: () => void;
+  onExportCsv: () => void;
+  onImportFile: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onRunDataIntegrityCheck: () => Promise<{ validCount: number; repairedCount: number }>;
+  onOpenEmergencyGuide: () => void;
+  onOpenSafetyConsent: () => void;
+  onClearSearchCache: () => void;
+  onClearOfflineQueue: () => void;
+  onResetDisplaySettings: () => void;
+}
+
+const SlideDrawer: React.FC<SlideDrawerProps> = ({
+  open,
+  onClose,
+  isOnline,
+  theme,
+  onToggleTheme,
+  fontScale,
+  onChangeFontScale,
+  lowPowerMode,
+  onToggleLowPowerMode,
+  encyclopediaCount,
+  searchCacheCount,
+  pendingQueueCount,
+  totalQueueCount,
+  todayPhotoCount,
+  onOpenQueueTab,
+  onExport,
+  onExportLight,
+  onExportCsv,
+  onImportFile,
+  onRunDataIntegrityCheck,
+  onOpenEmergencyGuide,
+  onOpenSafetyConsent,
+  onClearSearchCache,
+  onClearOfflineQueue,
+  onResetDisplaySettings,
+}) => {
+  const importInputRef = useRef<HTMLInputElement>(null);
+  const [apiKeyStatus, setApiKeyStatus] = useState<'checking' | 'configured' | 'missing' | 'offline'>(
+    isOnline ? 'checking' : 'offline'
+  );
+  const [selfCheckOpen, setSelfCheckOpen] = useState<boolean>(false);
+  const [logsOpen, setLogsOpen] = useState<boolean>(false);
+  const [guideOpen, setGuideOpen] = useState<boolean>(false);
+  const [integrityResult, setIntegrityResult] = useState<{
+    validCount: number;
+    repairedCount: number;
+  } | null>(null);
+  const [checkingIntegrity, setCheckingIntegrity] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!open) return;
+    if (!isOnline) {
+      setApiKeyStatus('offline');
+      return;
+    }
+    let cancelled = false;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 3500);
+    fetch('/api/health', { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled) return;
+        if (data && typeof data.apiKeyConfigured === 'boolean') {
+          setApiKeyStatus(data.apiKeyConfigured ? 'configured' : 'missing');
+        } else {
+          setApiKeyStatus('offline');
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setApiKeyStatus('offline');
+      })
+      .finally(() => window.clearTimeout(timer));
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [open, isOnline]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const usedBytes = measureLocalStorageBytes();
+  const usedMb = (usedBytes / (1024 * 1024)).toFixed(2);
+  const usagePct = Math.min(100, Math.round((usedBytes / ESTIMATED_LOCAL_STORAGE_QUOTA_BYTES) * 100));
+  const gpsSupported = typeof navigator !== 'undefined' && 'geolocation' in navigator;
+  const ttsSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
+  const storageHealthy = usagePct < 80;
+  const recentLogs = getSystemEventLogs();
+
+  let lastBackupLabel = '기록 없음';
+  try {
+    const rawBackupTs = localStorage.getItem('sanyachae_last_backup_at_v1');
+    if (rawBackupTs) {
+      const ts = Number(rawBackupTs);
+      if (Number.isFinite(ts) && ts > 0) {
+        lastBackupLabel = new Date(ts).toLocaleString('ko-KR', {
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        });
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  const handleCheckIntegrity = async () => {
+    if (checkingIntegrity) return;
+    setCheckingIntegrity(true);
+    try {
+      const res = await onRunDataIntegrityCheck();
+      setIntegrityResult(res);
+    } finally {
+      setCheckingIntegrity(false);
+    }
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    onImportFile(e);
+    if (importInputRef.current) {
+      importInputRef.current.value = '';
+    }
+    onClose();
+  };
+
+  const allExpanded = selfCheckOpen && logsOpen && guideOpen;
+  const handleToggleAllAccordions = () => {
+    const next = !allExpanded;
+    setSelfCheckOpen(next);
+    setLogsOpen(next);
+    setGuideOpen(next);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/45 flex justify-end animate-fadeIn"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="설정 및 메뉴"
+    >
+      <input
+        type="file"
+        ref={importInputRef}
+        onChange={handleFileChange}
+        accept="application/json,.json"
+        className="hidden"
+      />
+
+      <aside
+        className="w-[min(86vw,340px)] h-full bg-[var(--bg-canvas)] border-l border-[var(--border-hairline)] flex flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Drawer Header — uniform px-5 */}
+        <div className="px-5 py-4 border-b border-[var(--border-hairline)] flex items-center justify-between shrink-0 safe-area-top">
+          <div>
+            <h2 className="text-[15px] text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
+              설정 및 도구
+            </h2>
+            <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 tabular-nums">
+              {isOnline ? '온라인' : '오프라인'} · 오늘 판별 {todayPhotoCount}회
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-9 h-9 flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition"
+            aria-label="메뉴 닫기"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Scrollable Drawer Body — strictly aligned px-5 on every row */}
+        <div className="flex-1 overflow-y-auto divide-y divide-[var(--border-hairline)] text-[13px]">
+          {/* Section 1: Display & Power */}
+          <div className="py-2">
+            <div className="px-5 py-2 text-[11px] text-[var(--text-secondary)]">화면 및 현장 환경</div>
+
+            <div className="px-5 py-2.5 flex items-center justify-between gap-3">
+              <span className="text-[var(--text-primary)] flex items-center gap-2">
+                {theme === 'light' ? (
+                  <Sun className="w-4 h-4 text-[var(--text-secondary)]" />
+                ) : (
+                  <Moon className="w-4 h-4 text-[var(--text-secondary)]" />
+                )}
+                <span>화면 테마</span>
+              </span>
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                className="text-xs text-[var(--accent)] hover:opacity-80 transition py-1"
+              >
+                {theme === 'light' ? '라이트 → 다크' : '다크 → 라이트'}
+              </button>
+            </div>
+
+            <div className="px-5 py-2.5 flex items-center justify-between gap-3">
+              <span className="text-[var(--text-primary)]">글자 크기</span>
+              <div className="inline-flex items-center gap-3 text-xs">
+                <button
+                  type="button"
+                  onClick={() => onChangeFontScale('normal')}
+                  aria-pressed={fontScale === 'normal'}
+                  className={`pb-0.5 border-b transition ${
+                    fontScale === 'normal'
+                      ? 'border-[var(--accent)] text-[var(--accent)]'
+                      : 'border-transparent text-[var(--text-secondary)]'
+                  }`}
+                >
+                  보통
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeFontScale('large')}
+                  aria-pressed={fontScale === 'large'}
+                  className={`pb-0.5 border-b transition ${
+                    fontScale === 'large'
+                      ? 'border-[var(--accent)] text-[var(--accent)]'
+                      : 'border-transparent text-[var(--text-secondary)]'
+                  }`}
+                >
+                  크게
+                </button>
+              </div>
+            </div>
+
+            <div className="px-5 py-2.5 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <span className="text-[var(--text-primary)] block">저전력 현장 모드</span>
+                <span className="text-[11px] text-[var(--text-secondary)]">진동·음성·모션 절약</span>
+              </div>
+              <div className="inline-flex items-center gap-3 text-xs shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onToggleLowPowerMode(false)}
+                  aria-pressed={!lowPowerMode}
+                  className={`pb-0.5 border-b transition ${
+                    !lowPowerMode
+                      ? 'border-[var(--accent)] text-[var(--accent)]'
+                      : 'border-transparent text-[var(--text-secondary)]'
+                  }`}
+                >
+                  꺼짐
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onToggleLowPowerMode(true)}
+                  aria-pressed={lowPowerMode}
+                  className={`pb-0.5 border-b transition ${
+                    lowPowerMode
+                      ? 'border-[var(--accent)] text-[var(--accent)]'
+                      : 'border-transparent text-[var(--text-secondary)]'
+                  }`}
+                >
+                  켜짐
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Section 2: Queue & Data Backup */}
+          <div className="py-2">
+            <div className="px-5 py-2 text-[11px] text-[var(--text-secondary)]">임시 보관 및 데이터 백업</div>
+
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenQueueTab();
+              }}
+              className="w-full px-5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition"
+            >
+              <span className="flex items-center gap-2 text-[var(--text-primary)]">
+                <Archive className="w-4 h-4 text-[var(--text-secondary)]" />
+                <span>오프라인 임시 보관함</span>
+              </span>
+              <span className="flex items-center gap-1.5 text-xs tabular-nums text-[var(--text-secondary)]">
+                <span>미분석 {pendingQueueCount}건</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={encyclopediaCount === 0}
+              onClick={onExport}
+              className="w-full px-5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] disabled:opacity-40 transition"
+            >
+              <span className="flex items-center gap-2 text-[var(--text-primary)]">
+                <Download className="w-4 h-4 text-[var(--text-secondary)]" />
+                <span>전체 도감 백업 (JSON)</span>
+              </span>
+              <span className="text-xs tabular-nums text-[var(--text-secondary)]">{encyclopediaCount}건</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={encyclopediaCount === 0}
+              onClick={onExportLight}
+              className="w-full px-5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] disabled:opacity-40 transition"
+            >
+              <span className="flex items-center gap-2 text-[var(--text-primary)]">
+                <Download className="w-4 h-4 text-[var(--text-secondary)]" />
+                <span>경량 백업 (텍스트·좌표)</span>
+              </span>
+              <ChevronRight className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+            </button>
+
+            <button
+              type="button"
+              disabled={encyclopediaCount === 0}
+              onClick={onExportCsv}
+              className="w-full px-5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] disabled:opacity-40 transition"
+            >
+              <span className="flex items-center gap-2 text-[var(--text-primary)]">
+                <Download className="w-4 h-4 text-[var(--text-secondary)]" />
+                <span>CSV 내보내기</span>
+              </span>
+              <ChevronRight className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => importInputRef.current?.click()}
+              className="w-full px-5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition"
+            >
+              <span className="flex items-center gap-2 text-[var(--text-primary)]">
+                <FileUp className="w-4 h-4 text-[var(--text-secondary)]" />
+                <span>백업 파일 복원</span>
+              </span>
+              <ChevronRight className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+            </button>
+          </div>
+
+          {/* Section 3: Diagnostics & Guides (Accordion with Expand/Collapse All) */}
+          <div className="py-2">
+            <div className="px-5 py-2 flex items-center justify-between">
+              <span className="text-[11px] text-[var(--text-secondary)]">진단 및 현장 안내</span>
+              <button
+                type="button"
+                onClick={handleToggleAllAccordions}
+                className="text-[11px] text-[var(--accent)] hover:opacity-80 transition"
+              >
+                {allExpanded ? '모두 접기' : '모두 펼치기'}
+              </button>
+            </div>
+
+            {/* Accordion: Pre-Hike Self Check */}
+            <div>
+              <button
+                type="button"
+                onClick={() => setSelfCheckOpen((p) => !p)}
+                aria-expanded={selfCheckOpen}
+                className="w-full px-5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition"
+              >
+                <span className="text-[var(--text-primary)]">출발 전 자가 점검</span>
+                <span className="flex items-center gap-1.5 text-[11px] tabular-nums text-[var(--text-secondary)]">
+                  <span>{usedMb}MB · {storageHealthy ? '양호' : '정리 권장'}</span>
+                  <ChevronRight
+                    className={`w-3.5 h-3.5 transition-transform ${selfCheckOpen ? 'rotate-90' : ''}`}
+                  />
+                </span>
+              </button>
+              {selfCheckOpen && (
+                <div className="px-5 pb-3 pt-1 flex flex-col gap-1.5 text-xs bg-[var(--bg-inset)] border-y border-[var(--border-hairline)]">
+                  <div className="flex items-center justify-between py-0.5">
+                    <span className="text-[var(--text-secondary)]">네트워크 연결</span>
+                    <span className="text-[var(--text-primary)]">{isOnline ? '온라인' : '오프라인'}</span>
+                  </div>
+                  <div className="flex items-center justify-between py-0.5">
+                    <span className="text-[var(--text-secondary)]">Gemini API 키</span>
+                    <span className="text-[var(--text-primary)]">
+                      {apiKeyStatus === 'configured'
+                        ? '설정됨'
+                        : apiKeyStatus === 'missing'
+                        ? '미설정'
+                        : apiKeyStatus === 'checking'
+                        ? '확인 중'
+                        : '오프라인'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between py-0.5">
+                    <span className="text-[var(--text-secondary)]">위치(GPS) · 음성(TTS)</span>
+                    <span className="text-[var(--text-primary)]">
+                      {gpsSupported ? '지원' : '미지원'} · {ttsSupported ? '지원' : '미지원'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between py-0.5">
+                    <span className="text-[var(--text-secondary)]">로컬 저장공간</span>
+                    <span className="tabular-nums text-[var(--text-primary)]">
+                      {usedMb} MB / 5 MB ({usagePct}%)
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between py-0.5">
+                    <span className="text-[var(--text-secondary)]">검색 캐시</span>
+                    <span className="tabular-nums text-[var(--text-primary)]">{searchCacheCount} / 30건</span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Accordion: Recent 5 System Events Log */}
+            <div>
+              <button
+                type="button"
+                onClick={() => setLogsOpen((p) => !p)}
+                aria-expanded={logsOpen}
+                className="w-full px-5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition"
+              >
+                <span className="flex items-center gap-2 text-[var(--text-primary)]">
+                  <Clock className="w-4 h-4 text-[var(--text-secondary)]" />
+                  <span>최근 로그 보기</span>
+                </span>
+                <span className="flex items-center gap-1.5 text-[11px] tabular-nums text-[var(--text-secondary)]">
+                  <span>{recentLogs.length}/5건</span>
+                  <ChevronRight
+                    className={`w-3.5 h-3.5 transition-transform ${logsOpen ? 'rotate-90' : ''}`}
+                  />
+                </span>
+              </button>
+              {logsOpen && (
+                <div className="px-5 py-2.5 bg-[var(--bg-inset)] border-y border-[var(--border-hairline)]">
+                  {recentLogs.length === 0 ? (
+                    <p className="text-[11px] text-[var(--text-secondary)]">
+                      기록된 최근 시스템 이벤트가 없습니다.
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-[var(--border-hairline)]">
+                      {recentLogs.map((entry) => (
+                        <li key={entry.id} className="py-1.5 text-[11px] leading-snug">
+                          <span className="tabular-nums text-[var(--text-secondary)]">
+                            {formatSystemEventTime(entry.timestamp)}
+                          </span>
+                          <span className="mx-1 text-[var(--text-tertiary)]">·</span>
+                          <span className="text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
+                            {entry.type}
+                          </span>
+                          <span className="mx-1 text-[var(--text-tertiary)]">·</span>
+                          <span className="text-[var(--text-secondary)] break-words">{entry.summary}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Accordion: 1-Minute Field Guide */}
+            <div>
+              <button
+                type="button"
+                onClick={() => setGuideOpen((p) => !p)}
+                aria-expanded={guideOpen}
+                className="w-full px-5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition"
+              >
+                <span className="flex items-center gap-2 text-[var(--text-primary)]">
+                  <BookOpen className="w-4 h-4 text-[var(--text-secondary)]" />
+                  <span>현장 사용 요약</span>
+                </span>
+                <span className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+                  <span>4단계</span>
+                  <ChevronRight
+                    className={`w-3.5 h-3.5 transition-transform ${guideOpen ? 'rotate-90' : ''}`}
+                  />
+                </span>
+              </button>
+              {guideOpen && (
+                <ol className="px-5 py-2.5 bg-[var(--bg-inset)] border-y border-[var(--border-hairline)] flex flex-col gap-1.5 text-[11px] text-[var(--text-secondary)] leading-relaxed list-decimal list-inside">
+                  <li>잎·줄기·뒷면 등 다각도 2~3장 촬영</li>
+                  <li>자생 환경·생육 상태·감각 태그 선택</li>
+                  <li>안전 등급(○/△/✕/!) 및 미확인 부위 점검</li>
+                  <li>오프라인 시 임시 보관 및 내장 독초 대조표 활용</li>
+                </ol>
+              )}
+            </div>
+
+            {/* Data Integrity Check */}
+            <button
+              type="button"
+              disabled={checkingIntegrity}
+              onClick={handleCheckIntegrity}
+              className="w-full px-5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] disabled:opacity-50 transition"
+            >
+              <span className="flex items-center gap-2 text-[var(--text-primary)]">
+                <ShieldCheck className="w-4 h-4 text-[var(--text-secondary)]" />
+                <span>{checkingIntegrity ? '저장 데이터 점검 중...' : '저장 데이터 무결성 점검'}</span>
+              </span>
+              <span className="text-[11px] tabular-nums text-[var(--text-secondary)]">
+                {integrityResult
+                  ? `정상 ${integrityResult.validCount} · 보정 ${integrityResult.repairedCount}`
+                  : '실행'}
+              </span>
+            </button>
+          </div>
+
+          {/* Section 4: Safety & Maintenance */}
+          <div className="py-2">
+            <div className="px-5 py-2 text-[11px] text-[var(--text-secondary)]">안전 및 초기화</div>
+
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenEmergencyGuide();
+              }}
+              className="w-full px-5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition"
+            >
+              <span className="flex items-center gap-2 text-[var(--safe-toxic)]">
+                <PhoneCall className="w-4 h-4" />
+                <span>응급 대처 안내 (오프라인 119)</span>
+              </span>
+              <ChevronRight className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenSafetyConsent();
+              }}
+              className="w-full px-5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition"
+            >
+              <span className="flex items-center gap-2 text-[var(--text-primary)]">
+                <ShieldAlert className="w-4 h-4 text-[var(--text-secondary)]" />
+                <span>안전 면책 안내 다시 보기</span>
+              </span>
+              <ChevronRight className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+            </button>
+
+            <button
+              type="button"
+              disabled={searchCacheCount === 0}
+              onClick={onClearSearchCache}
+              className="w-full px-5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] disabled:opacity-40 transition"
+            >
+              <span className="flex items-center gap-2 text-[var(--text-primary)]">
+                <Trash2 className="w-4 h-4 text-[var(--text-secondary)]" />
+                <span>검색 캐시 비우기</span>
+              </span>
+              <span className="text-[11px] tabular-nums text-[var(--text-secondary)]">{searchCacheCount}건</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={totalQueueCount === 0}
+              onClick={onClearOfflineQueue}
+              className="w-full px-5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] disabled:opacity-40 transition"
+            >
+              <span className="flex items-center gap-2 text-[var(--text-primary)]">
+                <Trash2 className="w-4 h-4 text-[var(--text-secondary)]" />
+                <span>임시 보관함 비우기</span>
+              </span>
+              <span className="text-[11px] tabular-nums text-[var(--text-secondary)]">{totalQueueCount}건</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onResetDisplaySettings}
+              className="w-full px-5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition"
+            >
+              <span className="flex items-center gap-2 text-[var(--text-primary)]">
+                <RefreshCw className="w-4 h-4 text-[var(--text-secondary)]" />
+                <span>화면 설정 초기화</span>
+              </span>
+              <ChevronRight className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+            </button>
+          </div>
+        </div>
+
+        {/* Drawer Footer — uniform px-5 */}
+        <div className="px-5 py-3.5 border-t border-[var(--border-hairline)] text-[11px] text-[var(--text-secondary)] flex flex-col gap-1 shrink-0 safe-area-bottom">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[var(--text-primary)]">산야채 AI · Field Guide v4.3</span>
+            <span className="tabular-nums shrink-0">내장 독초 {OFFLINE_TOXIC_REFERENCE_PAIRS.length}종</span>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span>최근 백업</span>
+            <span className="tabular-nums">{lastBackupLabel}</span>
+          </div>
+        </div>
+      </aside>
+    </div>
+  );
+};
+
+export default SlideDrawer;

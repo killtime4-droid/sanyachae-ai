@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0B0F14" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('sanyachae_theme_v1');
+          var theme = saved === 'light' ? 'light' : 'dark';
+          var root = document.documentElement;
+          root.setAttribute('data-theme', theme);
+          if (theme === 'light') {
+            root.classList.remove('dark');
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', '#F5F6F4');
+          } else {
+            root.classList.add('dark');
+          }
+          var savedScale = localStorage.getItem('sanyachae_font_scale_v1');
+          var fontScale = savedScale === 'large' ? 'large' : 'normal';
+          root.setAttribute('data-font-scale', fontScale);
+          root.style.fontSize = fontScale === 'large' ? '112.5%' : '100%';
+          if (localStorage.getItem('sanyachae_low_power_mode_v1') === 'on') {
+            root.setAttribute('data-low-power', 'on');
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="산야채AI" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="apple-touch-icon" href="./icon.svg" />
+    <title>산야채 AI - 산나물·버섯·약초 식별 및 가이드</title>
+    <meta name="description" content="산에서 나는 모든 것(산나물, 버섯, 약초, 야생 열매)을 사진과 텍스트로 식별하고 식용 가능 여부와 레시피를 확인하세요." />
+    <meta property="og:title" content="산야채 AI - 산나물·버섯·약초 식별 및 가이드" />
+    <meta property="og:description" content="산에서 나는 산나물, 버섯, 약초, 야생 열매 식용 여부 및 레시피 안내" />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="manifest" href="./manifest.json" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

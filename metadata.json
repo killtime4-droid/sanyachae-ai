@@ -1,0 +1,6 @@
+{
+  "name": "산야채 AI",
+  "description": "산에서 나는 산나물, 버섯, 약초, 야생 열매, 나무순을 사진과 텍스트로 식별하고 식용 여부 및 레시피를 안내하는 모바일 웹앱",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

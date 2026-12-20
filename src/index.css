@@ -1,0 +1,448 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==========================================================================
+   산야채 AI — Commercial Restrained Editorial Design System
+   3-Color Restraint Principle:
+   - Light (Default): #FFFFFF ground, #18181B ink, #64748B muted, #E5E7EB hairline
+   - Dark (Slate):    #0F172A ground, #1E293B surface, #F1F5F9 ink, #334155 hairline
+   - Single Accent:   #1699B8 (Teal-Blue)
+   - Safety Grades:   Desaturated semantic tones + ○ / △ / ✕ / ! dual symbols
+   ========================================================================== */
+
+:root,
+html[data-theme="light"] {
+  --bg-canvas: #FFFFFF;
+  --bg-elevated: #FFFFFF;
+  --bg-surface: #FFFFFF;
+  --bg-inset: #F8FAFC;
+  --bg-hover: #F1F5F9;
+  --border-hairline: #E5E7EB;
+  --border-strong: #CBD5E1;
+  --accent: #1699B8;
+  --accent-hover: #12809A;
+  --accent-soft: rgba(22, 153, 184, 0.08);
+  --accent-border: rgba(22, 153, 184, 0.28);
+  --text-primary: #18181B;
+  --text-secondary: #64748B;
+  --text-tertiary: #94A3B8;
+  --safe-edible: #2E7D62;
+  --safe-edible-soft: rgba(46, 125, 98, 0.08);
+  --safe-caution: #9A6700;
+  --safe-caution-soft: rgba(154, 103, 0, 0.08);
+  --safe-toxic: #B42338;
+  --safe-toxic-soft: rgba(180, 35, 56, 0.08);
+  color-scheme: light;
+}
+
+html[data-theme="dark"] {
+  --bg-canvas: #0F172A;
+  --bg-elevated: #1E293B;
+  --bg-surface: #1E293B;
+  --bg-inset: #162033;
+  --bg-hover: #273549;
+  --border-hairline: #334155;
+  --border-strong: #475569;
+  --accent: #1699B8;
+  --accent-hover: #1CAFD1;
+  --accent-soft: rgba(22, 153, 184, 0.16);
+  --accent-border: rgba(22, 153, 184, 0.4);
+  --text-primary: #F1F5F9;
+  --text-secondary: #94A3B8;
+  --text-tertiary: #64748B;
+  --safe-edible: #5BA88E;
+  --safe-edible-soft: rgba(91, 168, 142, 0.12);
+  --safe-caution: #D4A14B;
+  --safe-caution-soft: rgba(212, 161, 75, 0.12);
+  --safe-toxic: #D96B78;
+  --safe-toxic-soft: rgba(217, 107, 120, 0.12);
+  color-scheme: dark;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-weight: 400;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+    transition: background-color 160ms ease, color 160ms ease;
+  }
+
+  /* Typographic Restraint: body/controls 400, headings/emphasis capped at 500 */
+  h1,
+  h2,
+  h3,
+  h4,
+  th,
+  strong,
+  b {
+    font-weight: 500;
+  }
+
+  button,
+  a,
+  [role="button"],
+  input,
+  select,
+  textarea {
+    font-weight: 400;
+    touch-action: manipulation;
+  }
+}
+
+/* Tabular numbers for all numeric readouts */
+.tabular-nums,
+.font-mono,
+table,
+td,
+th {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Global typography weight ceiling: eliminate heavy bold/semibold visual noise */
+.font-bold,
+.font-extrabold,
+.font-semibold {
+  font-weight: 500 !important;
+}
+
+.font-medium {
+  font-weight: 400 !important;
+}
+
+/* Eliminate heavy AI-style shadows across cards & buttons (keep subtle overlay elevation only) */
+.shadow,
+.shadow-sm,
+.shadow-md,
+.shadow-lg,
+.shadow-xl,
+.shadow-2xl {
+  box-shadow: none !important;
+}
+
+/* Safe area helpers */
+.safe-area-top {
+  padding-top: max(0.625rem, env(safe-area-inset-top));
+}
+
+.safe-area-bottom {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.safe-area-toast {
+  bottom: calc(6.25rem + env(safe-area-inset-bottom));
+}
+
+/* Low-Power Field Mode: minimize GPU transitions & animations to conserve battery */
+html[data-low-power="on"] *,
+html[data-low-power="on"] *::before,
+html[data-low-power="on"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Subtle fade-in */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 140ms ease-out;
+}
+
+/* ==========================================================================
+   Unified Surface, Border & Accent Token Harmonization
+   Maps legacy utility classes cleanly to the 3-color restrained system
+   in BOTH Light (#FFFFFF) and Soft Dark Slate (#0F172A / #1E293B) modes.
+   ========================================================================== */
+
+/* Canvas & Chrome */
+.bg-\[\#0B0F14\],
+.bg-\[\#0B0F14\]\/92,
+.bg-\[\#11161D\],
+.bg-\[\#121820\] {
+  background-color: var(--bg-canvas);
+}
+
+/* Primary Cards -> Flat surface with hairline separation */
+.bg-\[\#161D26\],
+.bg-\[\#14171d\],
+.bg-\[\#141D1B\],
+.bg-\[\#191815\],
+.bg-\[\#1A1519\] {
+  background-color: var(--bg-surface);
+}
+
+/* Inset & Nested Regions */
+.bg-\[\#0F141B\],
+.bg-\[\#0F141B\]\/70,
+.bg-\[\#0F141B\]\/90,
+.bg-slate-900,
+.bg-slate-900\/80,
+.bg-slate-900\/90,
+.bg-slate-900\/95 {
+  background-color: var(--bg-inset);
+}
+
+/* Secondary Interactive Surfaces */
+.bg-\[\#1A232E\],
+.bg-\[\#1C2430\],
+.bg-\[\#1E2733\],
+.bg-slate-800,
+.bg-slate-800\/40,
+.bg-slate-800\/60,
+.bg-slate-800\/80,
+.bg-slate-800\/90,
+.bg-slate-700 {
+  background-color: var(--bg-inset);
+}
+
+.bg-\[\#162620\] {
+  background-color: var(--accent-soft);
+}
+
+.bg-white\/\[0\.04\] {
+  background-color: var(--bg-inset);
+}
+
+/* Hover Surfaces */
+.hover\:bg-\[\#1E2733\]:hover,
+.hover\:bg-\[\#222E3C\]:hover,
+.hover\:bg-\[\#1A232E\]:hover,
+.hover\:bg-\[\#1B2430\]:hover,
+.hover\:bg-\[\#1C2430\]:hover,
+.hover\:bg-slate-800:hover,
+.hover\:bg-slate-700:hover,
+.hover\:bg-white\/\[0\.04\]:hover,
+.hover\:bg-white\/\[0\.06\]:hover {
+  background-color: var(--bg-hover);
+}
+
+/* Hairline Borders */
+.border-white\/\[0\.06\],
+.border-white\/\[0\.07\],
+.border-white\/\[0\.08\],
+.border-white\/\[0\.1\],
+.border-white\/10,
+.border-white\/\[0\.12\],
+.border-white\/\[0\.15\],
+.border-slate-700,
+.border-slate-700\/80,
+.border-slate-700\/60,
+.border-slate-700\/50,
+.border-slate-700\/40,
+.divide-white\/\[0\.08\] > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--border-hairline);
+}
+
+.hover\:border-white\/\[0\.12\]:hover,
+.hover\:border-white\/\[0\.15\]:hover {
+  border-color: var(--border-strong);
+}
+
+/* Primary & Secondary Typography */
+.text-white,
+.text-slate-100,
+.text-slate-200 {
+  color: var(--text-primary);
+}
+
+.text-slate-300,
+.text-slate-400,
+.text-slate-400\/90,
+.text-slate-400\/85 {
+  color: var(--text-secondary);
+}
+
+.text-slate-500,
+.text-slate-600 {
+  color: var(--text-tertiary);
+}
+
+.hover\:text-slate-100:hover,
+.hover\:text-slate-200:hover,
+.hover\:text-white:hover {
+  color: var(--text-primary);
+}
+
+.placeholder-slate-500::placeholder,
+.placeholder\:text-slate-500::placeholder {
+  color: var(--text-tertiary);
+}
+
+/* Single Point Accent (#1699B8) mapping for primary actions & active indicators */
+.bg-\[\#2F7A60\],
+.bg-\[\#3D8B6E\],
+.bg-emerald-600,
+.bg-emerald-500 {
+  background-color: var(--accent) !important;
+  color: #FFFFFF !important;
+}
+
+.bg-\[\#2F7A60\] *,
+.bg-\[\#3D8B6E\] * {
+  color: #FFFFFF;
+}
+
+.hover\:bg-\[\#388D6F\]:hover,
+.hover\:bg-emerald-500:hover {
+  background-color: var(--accent-hover) !important;
+}
+
+.text-emerald-100,
+.text-emerald-200,
+.text-emerald-200\/90,
+.text-emerald-300,
+.text-emerald-300\/90,
+.text-emerald-300\/80,
+.text-emerald-400,
+.text-emerald-400\/90,
+.text-cyan-200,
+.text-cyan-300,
+.text-cyan-400,
+.text-sky-400 {
+  color: var(--accent);
+}
+
+.bg-emerald-500\/10,
+.bg-emerald-500\/12,
+.bg-emerald-500\/15,
+.bg-emerald-500\/20,
+.bg-emerald-500\/25,
+.bg-cyan-500\/15,
+.bg-sky-500\/10,
+.bg-sky-500\/15 {
+  background-color: var(--accent-soft);
+}
+
+.border-emerald-400\/20,
+.border-emerald-400\/25,
+.border-emerald-500,
+.border-emerald-500\/20,
+.border-emerald-500\/30,
+.border-emerald-500\/35,
+.border-emerald-500\/40,
+.border-emerald-500\/45,
+.border-emerald-500\/50,
+.border-emerald-500\/60,
+.border-\[\#3D8B6E\]\/25,
+.border-\[\#3D8B6E\]\/30,
+.border-\[\#3D8B6E\]\/35,
+.border-\[\#3D8B6E\]\/40,
+.border-cyan-500\/35 {
+  border-color: var(--accent-border);
+}
+
+/* Desaturated Semantic Status: Caution (△) */
+.text-amber-100,
+.text-amber-200,
+.text-amber-200\/90,
+.text-amber-200\/95,
+.text-amber-300,
+.text-amber-300\/90,
+.text-amber-300\/85,
+.text-amber-400,
+.text-amber-400\/90,
+.text-amber-400\/80,
+.text-yellow-200,
+.text-\[\#eab308\] {
+  color: var(--safe-caution);
+}
+
+.bg-amber-500\/10,
+.bg-amber-500\/15,
+.bg-amber-500\/20,
+.bg-amber-500\/25,
+.bg-amber-500\/30,
+.bg-amber-500\/40 {
+  background-color: var(--safe-caution-soft);
+}
+
+.border-amber-400\/20,
+.border-amber-400\/25,
+.border-amber-400\/30,
+.border-amber-400\/35,
+.border-amber-500\/25,
+.border-amber-500\/30,
+.border-amber-500\/35,
+.border-amber-500\/40 {
+  border-color: rgba(154, 103, 0, 0.28);
+}
+
+/* Desaturated Semantic Status: Toxic (✕) */
+.text-rose-100,
+.text-rose-200,
+.text-rose-200\/90,
+.text-rose-300,
+.text-rose-300\/80,
+.text-rose-400,
+.text-rose-400\/90,
+.text-\[\#ef4444\] {
+  color: var(--safe-toxic);
+}
+
+.bg-rose-500\/10,
+.bg-rose-500\/15,
+.bg-rose-500\/20,
+.bg-rose-500\/25,
+.bg-rose-500\/30,
+.bg-rose-950\/70 {
+  background-color: var(--safe-toxic-soft);
+}
+
+.border-rose-400,
+.border-rose-400\/20,
+.border-rose-400\/25,
+.border-rose-400\/35,
+.border-rose-500\/20,
+.border-rose-500\/25,
+.border-rose-500\/30,
+.border-rose-500\/35,
+.border-rose-500\/40 {
+  border-color: rgba(180, 35, 56, 0.28);
+}
+
+/* Preserve crisp white ink on solid accent/dark overlays */
+.btn-accent-solid,
+.btn-accent-solid * {
+  color: #FFFFFF !important;
+}
+
+.bg-black\/70 .text-slate-200,
+.bg-black\/70 .text-slate-300,
+.bg-black\/80.text-slate-200,
+.bg-black\/60.text-slate-300,
+.bg-black\/75 .text-white,
+.bg-black\/75.text-white {
+  color: #F8FAFC !important;
+}
+
+html[data-theme="light"] .bg-black\/30,
+html[data-theme="light"] .bg-black\/40 {
+  background-color: rgba(15, 23, 42, 0.04);
+}
+
+html[data-theme="light"] .fixed.inset-0.bg-black\/70,
+html[data-theme="light"] .fixed.inset-0.bg-black\/75,
+html[data-theme="light"] .fixed.inset-0.bg-black\/80 {
+  background-color: rgba(15, 23, 42, 0.42);
+}
+
+/* Eliminate AI-style heavy border-radius bloat (keep subtle 6-10px commercial radius) */
+.rounded-2xl {
+  border-radius: 10px;
+}
+
+.rounded-xl {
+  border-radius: 8px;
+}
