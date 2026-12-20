@@ -46,7 +46,7 @@ const ToxicReferenceTab: React.FC<ToxicReferenceTabProps> = ({
     return OFFLINE_TOXIC_REFERENCE_PAIRS.filter((pair) => {
       if (category !== 'ALL' && pair.category !== category) return false;
       if (!kw) return true;
-      return `${pair.toxicName} ${pair.edibleLookalike} ${pair.keyDistinction} ${pair.category}`
+      return `${pair.toxicName} ${pair.edibleLookalike} ${pair.keyDistinction} ${pair.category} ${pair.nameEn} ${pair.lookalikeEn} ${pair.distinguishEn} ${pair.categoryEn} ${pair.toxicityEn}`
         .toLowerCase()
         .includes(kw);
     });
@@ -108,14 +108,24 @@ const ToxicReferenceTab: React.FC<ToxicReferenceTabProps> = ({
       <div className="flex items-center gap-5 border-b border-[var(--border-hairline)] text-[13px]">
         {(
           [
-            { id: 'ALL', label: `전체 ${OFFLINE_TOXIC_REFERENCE_PAIRS.length}` },
+            {
+              id: 'ALL',
+              label:
+                locale === 'en'
+                  ? `All ${OFFLINE_TOXIC_REFERENCE_PAIRS.length}`
+                  : `전체 ${OFFLINE_TOXIC_REFERENCE_PAIRS.length}`,
+            },
             {
               id: '독초',
-              label: `독초 ${OFFLINE_TOXIC_REFERENCE_PAIRS.filter((p) => p.category === '독초').length}`,
+              label: `${locale === 'en' ? 'Toxic Plants' : '독초'} ${
+                OFFLINE_TOXIC_REFERENCE_PAIRS.filter((p) => p.category === '독초').length
+              }`,
             },
             {
               id: '독버섯',
-              label: `독버섯 ${OFFLINE_TOXIC_REFERENCE_PAIRS.filter((p) => p.category === '독버섯').length}`,
+              label: `${locale === 'en' ? 'Toxic Mushrooms' : '독버섯'} ${
+                OFFLINE_TOXIC_REFERENCE_PAIRS.filter((p) => p.category === '독버섯').length
+              }`,
             },
           ] as const
         ).map((tab) => {
@@ -144,7 +154,11 @@ const ToxicReferenceTab: React.FC<ToxicReferenceTabProps> = ({
           type="text"
           value={filterKeyword}
           onChange={(e) => onChangeFilterKeyword(e.target.value)}
-          placeholder="독초·식용 이름 또는 구별 특징 검색 (예: 박새, 산마늘, 곰취)"
+          placeholder={
+            locale === 'en'
+              ? 'Search toxic species, look-alikes, or key traits'
+              : '독초·식용 이름 또는 구별 특징 검색 (예: 박새, 산마늘, 곰취)'
+          }
           className="w-full bg-[var(--bg-inset)] border border-[var(--border-hairline)] rounded-lg pl-9 pr-9 py-2.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent)] transition"
         />
         {filterKeyword && (
@@ -152,7 +166,7 @@ const ToxicReferenceTab: React.FC<ToxicReferenceTabProps> = ({
             type="button"
             onClick={() => onChangeFilterKeyword('')}
             className="absolute right-2.5 p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition"
-            aria-label="검색어 지우기"
+            aria-label={locale === 'en' ? 'Clear search' : '검색어 지우기'}
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -161,7 +175,9 @@ const ToxicReferenceTab: React.FC<ToxicReferenceTabProps> = ({
 
       <div className="flex items-center justify-between text-[11px] text-[var(--text-secondary)] tabular-nums">
         <span>
-          표시 {filteredPairs.length}건 / 전체 {OFFLINE_TOXIC_REFERENCE_PAIRS.length}종
+          {locale === 'en'
+            ? `Showing ${filteredPairs.length} / ${OFFLINE_TOXIC_REFERENCE_PAIRS.length} species`
+            : `표시 ${filteredPairs.length}건 / 전체 ${OFFLINE_TOXIC_REFERENCE_PAIRS.length}종`}
         </span>
         {(filterKeyword || category !== 'ALL') && (
           <button
@@ -172,7 +188,7 @@ const ToxicReferenceTab: React.FC<ToxicReferenceTabProps> = ({
             }}
             className="text-[var(--accent)] hover:opacity-80 transition"
           >
-            필터 초기화
+            {locale === 'en' ? 'Reset Filter' : '필터 초기화'}
           </button>
         )}
       </div>
@@ -184,7 +200,11 @@ const ToxicReferenceTab: React.FC<ToxicReferenceTabProps> = ({
             <Columns2 className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
             <span className="truncate">
               {selectedComparePairs.length === 2
-                ? `${selectedComparePairs[0].toxicName} vs ${selectedComparePairs[1].toxicName}`
+                ? `${locale === 'en' ? selectedComparePairs[0].nameEn : selectedComparePairs[0].toxicName} vs ${
+                    locale === 'en' ? selectedComparePairs[1].nameEn : selectedComparePairs[1].toxicName
+                  }`
+                : locale === 'en'
+                ? `${selectedComparePairs[0].nameEn} selected · Pick 1 more`
                 : `${selectedComparePairs[0].toxicName} 선택됨 · 1종 더 선택`}
             </span>
           </div>
@@ -194,7 +214,7 @@ const ToxicReferenceTab: React.FC<ToxicReferenceTabProps> = ({
               onClick={() => setCompareNames([])}
               className="text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-1.5 py-1 transition"
             >
-              해제
+              {locale === 'en' ? 'Clear' : '해제'}
             </button>
             {selectedComparePairs.length === 2 && (
               <button
@@ -202,7 +222,7 @@ const ToxicReferenceTab: React.FC<ToxicReferenceTabProps> = ({
                 onClick={() => setCompareModalOpen(true)}
                 className="px-2.5 py-1 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white btn-accent-solid text-[11px] transition"
               >
-                2종 나란히 비교
+                {locale === 'en' ? 'Compare 2 Side-by-Side' : '2종 나란히 비교'}
               </button>
             )}
           </div>
@@ -237,15 +257,17 @@ const ToxicReferenceTab: React.FC<ToxicReferenceTabProps> = ({
                           className="text-[14px] text-[var(--safe-toxic)] truncate"
                           style={{ fontWeight: 500 }}
                         >
-                          ✕ {pair.toxicName}
+                          ✕ {locale === 'en' ? pair.nameEn : pair.toxicName}
                         </span>
                         <span className="text-[11px] text-[var(--text-tertiary)] shrink-0">
-                          {pair.category}
+                          {locale === 'en' ? pair.categoryEn : pair.category}
                         </span>
                       </div>
                       {!isOpen && (
                         <p className="text-xs text-[var(--text-secondary)] mt-1 pl-6 truncate">
-                          혼동 대상: {pair.edibleLookalike}
+                          {locale === 'en'
+                            ? `Look-alike: ${pair.lookalikeEn}`
+                            : `혼동 대상: ${pair.edibleLookalike}`}
                         </p>
                       )}
                     </div>
@@ -265,37 +287,57 @@ const ToxicReferenceTab: React.FC<ToxicReferenceTabProps> = ({
                         : 'border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                     }`}
                   >
-                    {isSelected ? '담김' : '비교 담기'}
+                    {isSelected
+                      ? locale === 'en'
+                        ? 'Added'
+                        : '담김'
+                      : locale === 'en'
+                      ? 'Compare'
+                      : '비교 담기'}
                   </button>
                 </div>
 
                 {isOpen && (
                   <div className="pl-7 pr-2 pb-4 pt-1 flex flex-col gap-2.5 text-xs animate-fadeIn">
                     <div className="flex items-baseline gap-2">
-                      <span className="text-[var(--text-secondary)] w-16 shrink-0">혼동 식용</span>
-                      <span className="text-[var(--text-primary)]">{pair.edibleLookalike}</span>
-                    </div>
-                    <div className="flex items-baseline gap-2">
-                      <span className="text-[var(--text-secondary)] w-16 shrink-0">핵심 구별</span>
-                      <span className="text-[var(--text-primary)] leading-relaxed">
-                        {pair.keyDistinction}
+                      <span className="text-[var(--text-secondary)] w-20 shrink-0">
+                        {locale === 'en' ? 'Look-alike' : '혼동 식용'}
+                      </span>
+                      <span className="text-[var(--text-primary)]">
+                        {locale === 'en' ? pair.lookalikeEn : pair.edibleLookalike}
                       </span>
                     </div>
                     <div className="flex items-baseline gap-2">
-                      <span className="text-[var(--text-secondary)] w-16 shrink-0">독성·증상</span>
+                      <span className="text-[var(--text-secondary)] w-20 shrink-0">
+                        {locale === 'en' ? 'Distinction' : '핵심 구별'}
+                      </span>
+                      <span className="text-[var(--text-primary)] leading-relaxed">
+                        {locale === 'en' ? pair.distinguishEn : pair.keyDistinction}
+                      </span>
+                    </div>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-[var(--text-secondary)] w-20 shrink-0">
+                        {locale === 'en' ? 'Toxicity' : '독성·증상'}
+                      </span>
                       <span className="text-[var(--text-secondary)] leading-relaxed">
-                        {pair.toxicitySymptoms}
+                        {locale === 'en' ? pair.toxicityEn : pair.toxicitySymptoms}
                       </span>
                     </div>
                     <div className="pt-1">
                       <button
                         type="button"
                         onClick={() =>
-                          onSearchComparison(`${pair.toxicName} ${pair.edibleLookalike} 구별`)
+                          onSearchComparison(
+                            locale === 'en'
+                              ? `${pair.nameEn} vs ${pair.lookalikeEn} distinction`
+                              : `${pair.toxicName} ${pair.edibleLookalike} 구별`
+                          )
                         }
                         className="text-xs text-[var(--accent)] hover:opacity-80 inline-flex items-center gap-1 transition"
                       >
-                        <span>통합 검색으로 상세 비교</span>
+                        <span>
+                          {locale === 'en' ? 'Compare in Search' : '통합 검색으로 상세 비교'}
+                        </span>
                         <ChevronRight className="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -323,17 +365,19 @@ const ToxicReferenceTab: React.FC<ToxicReferenceTabProps> = ({
             <div className="px-4 py-3.5 border-b border-[var(--border-hairline)] flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <h3 className="text-[15px] text-[var(--text-primary)] truncate" style={{ fontWeight: 500 }}>
-                  2종 나란히 비교
+                  {locale === 'en' ? 'Side-by-Side Comparison' : '2종 나란히 비교'}
                 </h3>
                 <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 truncate">
-                  오프라인 내장 독초·독버섯 대조
+                  {locale === 'en'
+                    ? 'Built-in offline toxic look-alike reference'
+                    : '오프라인 내장 독초·독버섯 대조'}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setCompareModalOpen(false)}
                 className="w-10 h-10 flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0 transition"
-                aria-label="비교 모달 닫기"
+                aria-label={t(locale, 'closeBtn')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -349,20 +393,26 @@ const ToxicReferenceTab: React.FC<ToxicReferenceTabProps> = ({
                         className="text-[13px] text-[var(--safe-toxic)] block truncate"
                         style={{ fontWeight: 500 }}
                       >
-                        ✕ {p.toxicName}
+                        ✕ {locale === 'en' ? p.nameEn : p.toxicName}
                       </span>
-                      <span className="text-[11px] text-[var(--text-secondary)]">{p.category}</span>
+                      <span className="text-[11px] text-[var(--text-secondary)]">
+                        {locale === 'en' ? p.categoryEn : p.category}
+                      </span>
                     </div>
                   ))}
                 </div>
 
                 {/* Row 1: Safety Grade */}
                 <div className="py-2.5">
-                  <div className="text-[11px] text-[var(--text-secondary)] mb-1.5">안전 등급</div>
+                  <div className="text-[11px] text-[var(--text-secondary)] mb-1.5">
+                    {locale === 'en' ? 'Safety Grade' : '안전 등급'}
+                  </div>
                   <div className="grid grid-cols-2 divide-x divide-[var(--border-hairline)]">
                     {selectedComparePairs.map((p) => (
                       <div key={p.toxicName} className="px-2.5 text-[var(--safe-toxic)]">
-                        ✕ 독성 ({p.category}) · 섭취 불가
+                        {locale === 'en'
+                          ? `✕ Toxic (${p.categoryEn}) · Do not eat`
+                          : `✕ 독성 (${p.category}) · 섭취 불가`}
                       </div>
                     ))}
                   </div>
@@ -370,11 +420,13 @@ const ToxicReferenceTab: React.FC<ToxicReferenceTabProps> = ({
 
                 {/* Row 2: Lookalike Target */}
                 <div className="py-2.5">
-                  <div className="text-[11px] text-[var(--text-secondary)] mb-1.5">혼동 주의 대상</div>
+                  <div className="text-[11px] text-[var(--text-secondary)] mb-1.5">
+                    {locale === 'en' ? 'Look-alike Species' : '혼동 주의 대상'}
+                  </div>
                   <div className="grid grid-cols-2 divide-x divide-[var(--border-hairline)]">
                     {selectedComparePairs.map((p) => (
                       <div key={p.toxicName} className="px-2.5 text-[var(--text-primary)] leading-snug">
-                        {p.edibleLookalike}
+                        {locale === 'en' ? p.lookalikeEn : p.edibleLookalike}
                       </div>
                     ))}
                   </div>
@@ -382,11 +434,13 @@ const ToxicReferenceTab: React.FC<ToxicReferenceTabProps> = ({
 
                 {/* Row 3: Key Distinction */}
                 <div className="py-2.5">
-                  <div className="text-[11px] text-[var(--text-secondary)] mb-1.5">핵심 구별 포인트</div>
+                  <div className="text-[11px] text-[var(--text-secondary)] mb-1.5">
+                    {locale === 'en' ? 'Key Distinction' : '핵심 구별 포인트'}
+                  </div>
                   <div className="grid grid-cols-2 divide-x divide-[var(--border-hairline)]">
                     {selectedComparePairs.map((p) => (
                       <div key={p.toxicName} className="px-2.5 text-[var(--text-primary)] leading-relaxed">
-                        {p.keyDistinction}
+                        {locale === 'en' ? p.distinguishEn : p.keyDistinction}
                       </div>
                     ))}
                   </div>
@@ -394,11 +448,13 @@ const ToxicReferenceTab: React.FC<ToxicReferenceTabProps> = ({
 
                 {/* Row 4: Toxicity / Symptoms */}
                 <div className="py-2.5">
-                  <div className="text-[11px] text-[var(--text-secondary)] mb-1.5">독성 / 주요 증상</div>
+                  <div className="text-[11px] text-[var(--text-secondary)] mb-1.5">
+                    {locale === 'en' ? 'Toxicity & Symptoms' : '독성 / 주요 증상'}
+                  </div>
                   <div className="grid grid-cols-2 divide-x divide-[var(--border-hairline)]">
                     {selectedComparePairs.map((p) => (
                       <div key={p.toxicName} className="px-2.5 text-[var(--text-secondary)] leading-relaxed">
-                        {p.toxicitySymptoms}
+                        {locale === 'en' ? p.toxicityEn : p.toxicitySymptoms}
                       </div>
                     ))}
                   </div>

@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, ImageOff, Leaf, ShieldAlert, ShieldCheck, X } from 'lucide-react';
+import type { ResolvedLocale } from '../i18n.ts';
 
 export interface FieldGuideCardModalProps {
+  locale?: ResolvedLocale;
   name: string;
   scientificName?: string;
   category?: string;
@@ -48,6 +50,7 @@ async function fetchCardPhoto(scientificName?: string, commonName?: string): Pro
 }
 
 const FieldGuideCardModal: React.FC<FieldGuideCardModalProps> = ({
+  locale = 'ko',
   name,
   scientificName,
   category,
@@ -83,21 +86,23 @@ const FieldGuideCardModal: React.FC<FieldGuideCardModalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
+  const en = locale === 'en';
+
   const statusMeta =
     status === 'EDIBLE'
       ? {
-          label: '○ 식용',
+          label: en ? '○ Edible' : '○ 식용',
           cls: 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300',
           icon: <ShieldCheck className="w-3.5 h-3.5" />,
         }
       : status === 'CAUTION'
       ? {
-          label: '△ 주의',
+          label: en ? '△ Caution' : '△ 주의',
           cls: 'bg-amber-500/15 border-amber-400/35 text-amber-300',
           icon: <AlertTriangle className="w-3.5 h-3.5" />,
         }
       : {
-          label: '✕ 독성',
+          label: en ? '✕ Toxic' : '✕ 독성',
           cls: 'bg-rose-500/15 border-rose-400/35 text-rose-300',
           icon: <ShieldAlert className="w-3.5 h-3.5" />,
         };
@@ -116,7 +121,7 @@ const FieldGuideCardModal: React.FC<FieldGuideCardModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         <span className="text-[11px] text-slate-300 font-medium">
-          캡처 · 공유용 도감 카드
+          {en ? 'Field Specimen Card (Share / Capture)' : '캡처 · 공유용 도감 카드'}
         </span>
         <button
           type="button"
@@ -146,7 +151,7 @@ const FieldGuideCardModal: React.FC<FieldGuideCardModalProps> = ({
           ) : (
             <div className="flex flex-col items-center gap-1.5 text-slate-500">
               <ImageOff className="w-5 h-5" />
-              <span className="text-[11px]">대표 사진 없음</span>
+              <span className="text-[11px]">{en ? 'No photo available' : '대표 사진 없음'}</span>
             </div>
           )}
         </div>
@@ -175,7 +180,9 @@ const FieldGuideCardModal: React.FC<FieldGuideCardModalProps> = ({
                 {statusMeta.icon}
                 <span>{statusMeta.label}</span>
               </span>
-              <span className="text-[10px] font-mono text-slate-400">일치도 {confidence}%</span>
+              <span className="text-[10px] font-mono text-slate-400">
+                {en ? `Match ${confidence}%` : `일치도 ${confidence}%`}
+              </span>
             </div>
           </div>
 
@@ -195,7 +202,9 @@ const FieldGuideCardModal: React.FC<FieldGuideCardModalProps> = ({
 
           {/* Key Distinction 1-Line */}
           <div className="bg-[#0F141B] border border-white/[0.06] rounded-xl px-3 py-2.5 flex flex-col gap-1">
-            <span className="text-[10px] font-semibold text-emerald-300/90">핵심 구별 포인트</span>
+            <span className="text-[10px] font-semibold text-emerald-300/90">
+              {en ? 'Key Distinction' : '핵심 구별 포인트'}
+            </span>
             <p className="text-xs text-slate-200 leading-relaxed break-words">{keyDistinction}</p>
           </div>
 
@@ -213,9 +222,9 @@ const FieldGuideCardModal: React.FC<FieldGuideCardModalProps> = ({
           <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between text-[10px] text-slate-500">
             <span className="flex items-center gap-1 font-medium text-slate-400">
               <Leaf className="w-3 h-3 text-emerald-400/80" />
-              산야채 AI · Field Guide
+              {en ? 'Sanyachae AI · Field Guide' : '산야채 AI · Field Guide'}
             </span>
-            <span>채취 전 전문가 교차 확인 필수</span>
+            <span>{en ? 'Expert verification required' : '채취 전 전문가 교차 확인 필수'}</span>
           </div>
         </div>
       </div>

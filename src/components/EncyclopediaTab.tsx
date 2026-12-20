@@ -285,18 +285,20 @@ const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({
         className="hidden"
       />
 
-      {/* Quiet 1-Line Backup Reminder (15+ items & no backup within 30 days) */}
+      {/* Quiet 1-Line Backup Reminder */}
       {shouldShowBackupReminder && (
         <div className="border-y border-amber-400/25 bg-amber-500/10 px-3 py-2.5 flex items-center justify-between gap-2">
           <span className="text-[11px] text-slate-300 leading-snug">
-            기록이 쌓였습니다 · 안전한 보관을 위해 백업을 권장합니다
+            {locale === 'en'
+              ? 'Your archive is growing · Consider backing up your records.'
+              : '기록이 쌓였습니다 · 안전한 보관을 위해 백업을 권장합니다'}
           </span>
           <button
             type="button"
             onClick={onExport}
             className="px-2.5 py-1 rounded-md bg-[#2F7A60] hover:bg-[#388D6F] text-white text-[11px] shrink-0 transition"
           >
-            바로 백업
+            {locale === 'en' ? 'Backup' : '바로 백업'}
           </button>
         </div>
       )}
@@ -491,13 +493,15 @@ const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({
           <div>
             <h3 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
               <BookOpen className="w-4 h-4 text-emerald-400/90" />
-              내 도감 기록
+              {locale === 'en' ? 'My Field Archive' : '내 도감 기록'}
               <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#0F141B] border border-white/[0.08] text-slate-300 font-mono">
-                {encyclopediaList.length}건
+                {encyclopediaList.length}{locale === 'en' ? '' : '건'}
               </span>
             </h3>
             <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
-              판별·검색 기록이 최대 30건까지 로컬에 자동 저장되며 오프라인에서도 열람할 수 있습니다.
+              {locale === 'en'
+                ? 'Up to 30 scan and search records are saved locally for offline access.'
+                : '판별·검색 기록이 최대 30건까지 로컬에 자동 저장되며 오프라인에서도 열람할 수 있습니다.'}
             </p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -506,18 +510,18 @@ const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({
                 type="button"
                 onClick={() => setReviewModalOpen(true)}
                 className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border border-amber-400/25 text-amber-300 text-xs font-medium transition flex items-center gap-1 shrink-0"
-                title="저장된 독성·주의 항목을 이름 가리고 자가 복습합니다"
+                title={locale === 'en' ? 'Self-review toxic and caution records' : '저장된 독성·주의 항목을 이름 가리고 자가 복습합니다'}
               >
-                <ShieldAlert className="w-3.5 h-3.5" /> 안전 복습
+                <ShieldAlert className="w-3.5 h-3.5" /> {locale === 'en' ? 'Safety Quiz' : '안전 복습'}
               </button>
             )}
             {encyclopediaList.length > 0 && (
               <button
                 onClick={onClearAll}
                 className="px-2.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-400/20 text-rose-300 text-xs transition flex items-center gap-1 shrink-0"
-                title="전체 비우기"
+                title={locale === 'en' ? 'Clear all records' : '전체 비우기'}
               >
-                <Trash2 className="w-3.5 h-3.5" /> 전체 삭제
+                <Trash2 className="w-3.5 h-3.5" /> {locale === 'en' ? 'Clear All' : '전체 삭제'}
               </button>
             )}
           </div>
@@ -530,30 +534,27 @@ const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({
             onClick={onExport}
             disabled={encyclopediaList.length === 0}
             className="py-2 px-2.5 rounded-xl bg-[#0F141B] hover:bg-[#1B2430] disabled:opacity-40 disabled:cursor-not-allowed border border-white/[0.08] text-slate-200 text-xs font-medium flex items-center justify-center gap-1 transition"
-            title="전체 도감 데이터를 JSON으로 백업"
           >
             <Download className="w-3.5 h-3.5 text-emerald-400/90 shrink-0" />
-            <span>전체 백업</span>
+            <span>{locale === 'en' ? 'Full Backup' : '전체 백업'}</span>
           </button>
           <button
             type="button"
             onClick={onExportLight}
             disabled={encyclopediaList.length === 0}
             className="py-2 px-2.5 rounded-xl bg-[#0F141B] hover:bg-[#1B2430] disabled:opacity-40 disabled:cursor-not-allowed border border-white/[0.08] text-slate-200 text-xs font-medium flex items-center justify-center gap-1 transition"
-            title="이미지를 제외한 텍스트·태그·메모·좌표만 경량 JSON으로 백업"
           >
             <Download className="w-3.5 h-3.5 text-slate-300 shrink-0" />
-            <span>경량 백업</span>
+            <span>{locale === 'en' ? 'Light Backup' : '경량 백업'}</span>
           </button>
           <button
             type="button"
             onClick={onExportCsv}
             disabled={encyclopediaList.length === 0}
             className="py-2 px-2.5 rounded-xl bg-[#0F141B] hover:bg-[#1B2430] disabled:opacity-40 disabled:cursor-not-allowed border border-white/[0.08] text-slate-200 text-xs font-medium flex items-center justify-center gap-1 transition"
-            title="엑셀·구글 시트 호환 UTF-8 CSV 파일로 내보내기"
           >
             <Download className="w-3.5 h-3.5 text-emerald-400/90 shrink-0" />
-            <span>CSV 내보내기</span>
+            <span>{locale === 'en' ? 'Export CSV' : 'CSV 내보내기'}</span>
           </button>
           <button
             type="button"
@@ -561,17 +562,16 @@ const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({
             className="py-2 px-2.5 rounded-xl bg-[#0F141B] hover:bg-[#1B2430] border border-white/[0.08] text-slate-200 text-xs font-medium flex items-center justify-center gap-1 transition"
           >
             <FileUp className="w-3.5 h-3.5 text-slate-300 shrink-0" />
-            <span>복원</span>
+            <span>{locale === 'en' ? 'Restore' : '복원'}</span>
           </button>
           <button
             type="button"
             onClick={onCopyFieldLog}
             disabled={encyclopediaList.length === 0}
             className="col-span-2 sm:col-span-2 py-2 px-2.5 rounded-xl bg-[#0F141B] hover:bg-[#1B2430] disabled:opacity-40 disabled:cursor-not-allowed border border-white/[0.08] text-slate-200 text-xs font-medium flex items-center justify-center gap-1 transition"
-            title="저장된 기록을 날짜·이름·등급·자생환경·메모 텍스트로 복사"
           >
             <Copy className="w-3.5 h-3.5 text-emerald-400/90 shrink-0" />
-            <span>일지 복사</span>
+            <span>{locale === 'en' ? 'Copy Field Log' : '일지 복사'}</span>
           </button>
         </div>
       </div>
@@ -802,7 +802,11 @@ const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({
                 type="text"
                 value={localQuery}
                 onChange={(e) => setLocalQuery(e.target.value)}
-                placeholder="내 도감 검색 (이름·메모·자생 환경·감각 태그)"
+                placeholder={
+                  locale === 'en'
+                    ? 'Search archive (name, memo, habitat, sensory notes)'
+                    : '내 도감 검색 (이름·메모·자생 환경·감각 태그)'
+                }
                 className="w-full bg-[#0F141B] border border-white/[0.08] rounded-xl pl-8 pr-8 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-[#3D8B6E]/50 transition"
               />
               {localQuery && (
@@ -810,8 +814,8 @@ const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({
                   type="button"
                   onClick={() => setLocalQuery('')}
                   className="absolute right-2 p-1 rounded-md text-slate-400 hover:text-slate-200 transition"
-                  title="검색어 지우기"
-                  aria-label="검색어 지우기"
+                  title={locale === 'en' ? 'Clear search' : '검색어 지우기'}
+                  aria-label={locale === 'en' ? 'Clear search' : '검색어 지우기'}
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -822,11 +826,11 @@ const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({
             <div className="flex items-center gap-4 border-b border-[var(--border-hairline)] overflow-x-auto no-scrollbar">
               {(
                 [
-                  { id: 'ALL', label: '전체' },
-                  { id: 'EDIBLE', label: '식용' },
-                  { id: 'CAUTION', label: '주의' },
-                  { id: 'TOXIC', label: '독성' },
-                  { id: 'RECHECK', label: '재확인' },
+                  { id: 'ALL', label: locale === 'en' ? 'All' : '전체' },
+                  { id: 'EDIBLE', label: locale === 'en' ? 'Edible' : '식용' },
+                  { id: 'CAUTION', label: locale === 'en' ? 'Caution' : '주의' },
+                  { id: 'TOXIC', label: locale === 'en' ? 'Toxic' : '독성' },
+                  { id: 'RECHECK', label: locale === 'en' ? 'Recheck' : '재확인' },
                 ] as const
               ).map((chip) => {
                 const isActive = statusFilter === chip.id;
@@ -855,9 +859,9 @@ const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({
                     type="button"
                     onClick={onClearAllRecheck}
                     className="px-2 py-1 rounded-md border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] text-[11px] transition"
-                    title={`재확인 핀 ${pinnedRecheckCount}건을 한 번에 해제`}
+                    title={locale === 'en' ? `Unpin all ${pinnedRecheckCount} recheck items` : `재확인 핀 ${pinnedRecheckCount}건을 한 번에 해제`}
                   >
-                    핀 전체 해제
+                    {locale === 'en' ? 'Unpin All' : '핀 전체 해제'}
                   </button>
                 )}
 
@@ -870,19 +874,18 @@ const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({
                       ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
                       : 'border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                   }`}
-                  title="재확인 핀이 꽂힌 항목을 목록 최상단에 우선 배치"
                 >
                   <Pin className="w-3 h-3" />
-                  <span>재확인 우선</span>
+                  <span>{locale === 'en' ? 'Pinned First' : '재확인 우선'}</span>
                 </button>
               </div>
 
               <div className="inline-flex items-center gap-3 text-[11px] shrink-0">
                 {(
                   [
-                    { id: 'latest', label: '최신순' },
-                    { id: 'name', label: '이름순' },
-                    { id: 'monthly', label: '월별' },
+                    { id: 'latest', label: locale === 'en' ? 'Latest' : '최신순' },
+                    { id: 'name', label: locale === 'en' ? 'Name' : '이름순' },
+                    { id: 'monthly', label: locale === 'en' ? 'Monthly' : '월별' },
                   ] as const
                 ).map((opt) => (
                   <button
@@ -905,9 +908,20 @@ const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({
             {/* Current Filter Result Count Caption */}
             <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400 pt-1.5 border-t border-white/[0.06] flex-wrap">
               <span className="tabular-nums">
-                표시 <strong className="text-slate-200">{filteredAndSortedList.length}건</strong> / 전체 {encyclopediaList.length}건
-                {monthFilter !== null && (
-                  <span className="ml-1.5 text-[var(--accent)]">· {monthFilter}월 필터</span>
+                {locale === 'en' ? (
+                  <>
+                    Showing <strong className="text-slate-200">{filteredAndSortedList.length}</strong> / {encyclopediaList.length}
+                    {monthFilter !== null && (
+                      <span className="ml-1.5 text-[var(--accent)]">· Month {monthFilter}</span>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    표시 <strong className="text-slate-200">{filteredAndSortedList.length}건</strong> / 전체 {encyclopediaList.length}건
+                    {monthFilter !== null && (
+                      <span className="ml-1.5 text-[var(--accent)]">· {monthFilter}월 필터</span>
+                    )}
+                  </>
                 )}
               </span>
               {(normalizedLocalQuery || statusFilter !== 'ALL' || monthFilter !== null) && (
@@ -920,7 +934,7 @@ const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({
                   }}
                   className="text-[var(--accent)] hover:opacity-80 transition"
                 >
-                  검색·필터 초기화
+                  {locale === 'en' ? 'Reset Filters' : '검색·필터 초기화'}
                 </button>
               )}
             </div>

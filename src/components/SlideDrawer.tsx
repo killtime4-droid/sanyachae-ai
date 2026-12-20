@@ -206,6 +206,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
 
   if (!open) return null;
 
+  const en = locale === 'en';
   const usedBytes = measureLocalStorageBytes();
   const usedKb = Math.round(usedBytes / 1024);
   const usedMb = (usedBytes / (1024 * 1024)).toFixed(2);
@@ -216,13 +217,13 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
   const storageHealthy = usagePct < 80;
   const recentLogs = getSystemEventLogs();
 
-  let lastBackupLabel = '기록 없음';
+  let lastBackupLabel = en ? 'None' : '기록 없음';
   try {
     const rawBackupTs = localStorage.getItem('sanyachae_last_backup_at_v1');
     if (rawBackupTs) {
       const ts = Number(rawBackupTs);
       if (Number.isFinite(ts) && ts > 0) {
-        lastBackupLabel = new Date(ts).toLocaleString('ko-KR', {
+        lastBackupLabel = new Date(ts).toLocaleString(en ? 'en-US' : 'ko-KR', {
           year: 'numeric',
           month: '2-digit',
           day: '2-digit',
@@ -740,7 +741,9 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
               >
                 <span className="text-[var(--text-primary)]">{t(locale, 'drawerSelfCheck')}</span>
                 <span className="flex items-center gap-1.5 text-[11px] tabular-nums text-[var(--text-secondary)]">
-                  <span>{usedMb}MB · {storageHealthy ? '양호' : '정리 권장'}</span>
+                  <span>
+                    {usedMb}MB · {storageHealthy ? (en ? 'OK' : '양호') : en ? 'Cleanup' : '정리 권장'}
+                  </span>
                   <ChevronRight
                     className={`w-3.5 h-3.5 transition-transform ${selfCheckOpen ? 'rotate-90' : ''}`}
                   />
@@ -749,25 +752,39 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
               {selfCheckOpen && (
                 <div className="px-5 pb-3 pt-1 flex flex-col gap-1.5 text-xs bg-[var(--bg-inset)] border-y border-[var(--border-hairline)]">
                   <div className="flex items-center justify-between py-0.5">
-                    <span className="text-[var(--text-secondary)]">네트워크 연결</span>
-                    <span className="text-[var(--text-primary)]">{isOnline ? '온라인' : '오프라인'}</span>
+                    <span className="text-[var(--text-secondary)]">
+                      {en ? 'Network' : '네트워크 연결'}
+                    </span>
+                    <span className="text-[var(--text-primary)]">
+                      {isOnline ? (en ? 'Online' : '온라인') : en ? 'Offline' : '오프라인'}
+                    </span>
                   </div>
                   <div className="flex items-center justify-between py-0.5">
-                    <span className="text-[var(--text-secondary)]">Gemini API 키</span>
+                    <span className="text-[var(--text-secondary)]">Gemini API Key</span>
                     <span className="tabular-nums text-[var(--text-primary)]">
                       {storedApiKey
-                        ? `설정됨 (${maskGeminiApiKey(storedApiKey)})`
+                        ? `${en ? 'Set' : '설정됨'} (${maskGeminiApiKey(storedApiKey)})`
                         : apiKeyStatus === 'configured'
-                        ? '설정됨'
+                        ? en
+                          ? 'Configured'
+                          : '설정됨'
                         : apiKeyStatus === 'missing'
-                        ? '미설정'
+                        ? en
+                          ? 'Not set'
+                          : '미설정'
                         : apiKeyStatus === 'checking'
-                        ? '확인 중'
+                        ? en
+                          ? 'Checking'
+                          : '확인 중'
+                        : en
+                        ? 'Offline'
                         : '오프라인'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between py-0.5">
-                    <span className="text-[var(--text-secondary)]">오프라인 앱 캐시</span>
+                    <span className="text-[var(--text-secondary)]">
+                      {en ? 'Offline App Cache' : '오프라인 앱 캐시'}
+                    </span>
                     <span
                       className="tabular-nums"
                       style={{
@@ -777,18 +794,29 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                             : 'var(--text-secondary)',
                       }}
                     >
-                      {swCacheStatus === 'ready' ? '준비됨' : '미등록'}
+                      {swCacheStatus === 'ready'
+                        ? en
+                          ? 'Ready'
+                          : '준비됨'
+                        : en
+                        ? 'Not registered'
+                        : '미등록'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between py-0.5">
-                    <span className="text-[var(--text-secondary)]">위치(GPS) · 음성(TTS)</span>
+                    <span className="text-[var(--text-secondary)]">
+                      {en ? 'GPS · Voice (TTS)' : '위치(GPS) · 음성(TTS)'}
+                    </span>
                     <span className="text-[var(--text-primary)]">
-                      {gpsSupported ? '지원' : '미지원'} · {ttsSupported ? '지원' : '미지원'}
+                      {gpsSupported ? (en ? 'Yes' : '지원') : en ? 'No' : '미지원'} ·{' '}
+                      {ttsSupported ? (en ? 'Yes' : '지원') : en ? 'No' : '미지원'}
                     </span>
                   </div>
                   <div className="flex flex-col gap-1.5 py-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[var(--text-secondary)]">로컬 저장공간</span>
+                      <span className="text-[var(--text-secondary)]">
+                        {en ? 'Local Storage' : '로컬 저장공간'}
+                      </span>
                       <span className="tabular-nums text-[var(--text-primary)]">
                         {usedDisplayLabel} / 5 MB ({usagePct}%)
                       </span>
@@ -798,7 +826,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                       preserveAspectRatio="none"
                       className="w-full h-1 block rounded-full overflow-hidden"
                       role="img"
-                      aria-label={`로컬 저장공간 사용률 ${usagePct}%`}
+                      aria-label={en ? `Local storage usage ${usagePct}%` : `로컬 저장공간 사용률 ${usagePct}%`}
                     >
                       <rect x="0" y="0" width="200" height="4" rx="2" fill="var(--border-hairline)" />
                       <rect
@@ -812,13 +840,17 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                     </svg>
                     {usagePct >= 80 && (
                       <span className="text-[11px] text-[var(--safe-caution)]">
-                        백업 및 정리 권장
+                        {en ? 'Backup & cleanup recommended' : '백업 및 정리 권장'}
                       </span>
                     )}
                   </div>
                   <div className="flex items-center justify-between py-0.5">
-                    <span className="text-[var(--text-secondary)]">검색 캐시</span>
-                    <span className="tabular-nums text-[var(--text-primary)]">{searchCacheCount} / 30건</span>
+                    <span className="text-[var(--text-secondary)]">
+                      {en ? 'Search Cache' : '검색 캐시'}
+                    </span>
+                    <span className="tabular-nums text-[var(--text-primary)]">
+                      {searchCacheCount} / 30{en ? '' : '건'}
+                    </span>
                   </div>
                 </div>
               )}
@@ -883,7 +915,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                   <span>{t(locale, 'drawerFieldGuide')}</span>
                 </span>
                 <span className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
-                  <span>4단계</span>
+                  <span>{en ? '4 steps' : '4단계'}</span>
                   <ChevronRight
                     className={`w-3.5 h-3.5 transition-transform ${guideOpen ? 'rotate-90' : ''}`}
                   />
@@ -891,10 +923,21 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
               </button>
               {guideOpen && (
                 <ol className="px-5 py-2.5 bg-[var(--bg-inset)] border-y border-[var(--border-hairline)] flex flex-col gap-1.5 text-[11px] text-[var(--text-secondary)] leading-relaxed list-decimal list-inside">
-                  <li>잎·줄기·뒷면 등 다각도 2~3장 촬영</li>
-                  <li>자생 환경·생육 상태·감각 태그 선택</li>
-                  <li>안전 등급(○/△/✕/!) 및 미확인 부위 점검</li>
-                  <li>오프라인 시 임시 보관 및 내장 독초 대조표 활용</li>
+                  {en ? (
+                    <>
+                      <li>Capture 2–3 angles: whole plant, leaf underside, and stem/base.</li>
+                      <li>Select habitat, growth stage, and sensory notes.</li>
+                      <li>Verify safety grade (○/△/✕/!) and unverified features.</li>
+                      <li>Use Offline Queue and Built-in Toxic Look-alikes when offline.</li>
+                    </>
+                  ) : (
+                    <>
+                      <li>잎·줄기·뒷면 등 다각도 2~3장 촬영</li>
+                      <li>자생 환경·생육 상태·감각 태그 선택</li>
+                      <li>안전 등급(○/△/✕/!) 및 미확인 부위 점검</li>
+                      <li>오프라인 시 임시 보관 및 내장 독초 대조표 활용</li>
+                    </>
+                  )}
                 </ol>
               )}
             </div>
@@ -918,7 +961,11 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
               </span>
               <span className="text-[11px] tabular-nums text-[var(--text-secondary)]">
                 {integrityResult
-                  ? `정상 ${integrityResult.validCount} · 보정 ${integrityResult.repairedCount}`
+                  ? en
+                    ? `OK ${integrityResult.validCount} · Fixed ${integrityResult.repairedCount}`
+                    : `정상 ${integrityResult.validCount} · 보정 ${integrityResult.repairedCount}`
+                  : en
+                  ? 'Run'
                   : '실행'}
               </span>
             </button>
@@ -1021,9 +1068,13 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
         <div className="border-t border-[var(--border-hairline)] text-[11px] text-[var(--text-secondary)] flex flex-col shrink-0 safe-area-bottom">
           {/* Core Status Summary Line (1px hairline) */}
           <div className="px-5 py-2.5 border-b border-[var(--border-hairline)] text-[10.5px] tabular-nums text-[var(--text-secondary)] leading-relaxed">
-            내 도감 {encyclopediaCount}건 / 대조 DB {OFFLINE_TOXIC_REFERENCE_PAIRS.length}종 / 캐시{' '}
-            {swCacheStatus === 'ready' ? '준비됨' : '미등록'} / 동행{' '}
-            {companionChannelConnected ? `연결(${companionPeerCount + 1}명)` : '대기'}
+            {en
+              ? `Archive ${encyclopediaCount} / DB ${OFFLINE_TOXIC_REFERENCE_PAIRS.length} / Cache ${
+                  swCacheStatus === 'ready' ? 'Ready' : 'None'
+                } / Channel ${companionChannelConnected ? `Live(${companionPeerCount + 1})` : 'Idle'}`
+              : `내 도감 ${encyclopediaCount}건 / 대조 DB ${OFFLINE_TOXIC_REFERENCE_PAIRS.length}종 / 캐시 ${
+                  swCacheStatus === 'ready' ? '준비됨' : '미등록'
+                } / 동행 ${companionChannelConnected ? `연결(${companionPeerCount + 1}명)` : '대기'}`}
           </div>
           <div className="px-5 py-3 flex flex-col gap-1">
             <div className="flex items-center justify-between gap-2">

@@ -129,8 +129,12 @@ const SafetyStatsTab: React.FC<SafetyStatsTabProps> = ({
       {/* Secondary 2-Col Operational Strip */}
       <div className="grid grid-cols-2 divide-x divide-[var(--border-hairline)] border-b border-[var(--border-hairline)] -mt-6 overflow-hidden">
         <div className="py-3 pr-3 flex items-center justify-between gap-1.5 text-xs min-w-0">
-          <span className="text-[var(--text-secondary)] truncate">오늘 판별</span>
-          <span className="tabular-nums text-[var(--text-primary)] shrink-0 whitespace-nowrap">{todayPhotoCount}회</span>
+          <span className="text-[var(--text-secondary)] truncate">
+            {locale === 'en' ? 'Scans Today' : '오늘 판별'}
+          </span>
+          <span className="tabular-nums text-[var(--text-primary)] shrink-0 whitespace-nowrap">
+            {todayPhotoCount}{locale === 'en' ? '' : '회'}
+          </span>
         </div>
         <button
           type="button"
@@ -139,10 +143,10 @@ const SafetyStatsTab: React.FC<SafetyStatsTabProps> = ({
         >
           <span className="text-[var(--text-secondary)] flex items-center gap-1 min-w-0 truncate">
             <Archive className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">임시 보관</span>
+            <span className="truncate">{locale === 'en' ? 'Offline Queue' : '임시 보관'}</span>
           </span>
           <span className="tabular-nums text-[var(--accent)] flex items-center gap-0.5 shrink-0 whitespace-nowrap">
-            <span>{pendingQueueCount}건</span>
+            <span>{pendingQueueCount}{locale === 'en' ? '' : '건'}</span>
             <ChevronRight className="w-3.5 h-3.5" />
           </span>
         </button>
@@ -168,16 +172,19 @@ const SafetyStatsTab: React.FC<SafetyStatsTabProps> = ({
           <section className="pb-5 border-b border-[var(--border-hairline)] flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <h3 className="text-[13px] text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
-                안전 등급 비율
+                {locale === 'en' ? 'Safety Grade Ratio' : '안전 등급 비율'}
               </h3>
               <span className="text-[11px] text-[var(--text-secondary)] tabular-nums">
-                주의·독성 {cautionCount + toxicCount}건
+                {locale === 'en'
+                  ? `Caution · Toxic ${cautionCount + toxicCount}`
+                  : `주의·독성 ${cautionCount + toxicCount}건`}
               </span>
             </div>
             <SafetyDonutChart
               edible={edibleCount}
               caution={cautionCount}
               toxic={toxicCount}
+              locale={locale}
               onSelectStatus={() => onOpenEncyclopedia()}
             />
           </section>
@@ -186,10 +193,10 @@ const SafetyStatsTab: React.FC<SafetyStatsTabProps> = ({
           <section className="pb-5 border-b border-[var(--border-hairline)] flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-[13px] text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
-                1~12월 기록 추이
+                {locale === 'en' ? '1–12 Month Trend' : '1~12월 기록 추이'}
               </h3>
               <span className="text-[11px] text-[var(--text-secondary)] truncate">
-                월 막대 탭 시 내 도감 필터
+                {locale === 'en' ? 'Tap bar to filter archive' : '월 막대 탭 시 내 도감 필터'}
               </span>
             </div>
             <MonthlyTrendChart points={monthlyPoints} onSelectMonth={onSelectMonth} />
@@ -200,10 +207,10 @@ const SafetyStatsTab: React.FC<SafetyStatsTabProps> = ({
             <section className="pb-5 border-b border-[var(--border-hairline)] flex flex-col gap-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-[13px] text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
-                  최다 기록 종 순위
+                  {locale === 'en' ? 'Top Recorded Species' : '최다 기록 종 순위'}
                 </h3>
                 <span className="text-[11px] text-[var(--text-secondary)] tabular-nums">
-                  총 {speciesRanking.length}종
+                  {locale === 'en' ? `${speciesRanking.length} species` : `총 ${speciesRanking.length}종`}
                 </span>
               </div>
 

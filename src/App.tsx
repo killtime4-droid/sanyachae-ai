@@ -100,6 +100,7 @@ import {
 import { recordSystemEvent } from './utils/systemEventLog.ts';
 import {
   AppLocaleSetting,
+  ResolvedLocale,
   getInitialLocaleSetting,
   resolveLocale,
   saveLocaleSetting,
@@ -1436,6 +1437,7 @@ interface ResultCardProps {
   onOpenOfflineToxicRef?: (keyword: string) => void;
   isChannelConnected?: boolean;
   onSendToChannel?: (summary: string) => boolean;
+  locale?: ResolvedLocale;
 }
 
 const ResultCardView: React.FC<ResultCardProps> = ({
@@ -1461,8 +1463,10 @@ const ResultCardView: React.FC<ResultCardProps> = ({
   onChangeFieldAction,
   onOpenOfflineToxicRef,
   isChannelConnected,
-  onSendToChannel
+  onSendToChannel,
+  locale = 'ko'
 }) => {
+  const en = locale === 'en';
   const [openSections, setOpenSections] = useState<SectionOpenState>(DEFAULT_SECTION_STATE);
   
   // Home ingredients interactive recipe state
@@ -2031,38 +2035,48 @@ const ResultCardView: React.FC<ResultCardProps> = ({
         return (
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-semibold text-sm">
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            <span>○ 식용 (EDIBLE)</span>
+            <span>{en ? '○ Edible' : '○ 식용 (EDIBLE)'}</span>
           </div>
         );
       case 'CAUTION':
         return (
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 font-semibold text-sm">
             <AlertTriangle className="w-4 h-4 text-amber-400" />
-            <span>△ 주의 (CAUTION)</span>
+            <span>{en ? '△ Caution' : '△ 주의 (CAUTION)'}</span>
           </div>
         );
       case 'TOXIC':
         return (
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-400 font-semibold text-sm">
             <ShieldAlert className="w-4 h-4 text-rose-400" />
-            <span>✕ 독성 (TOXIC)</span>
+            <span>{en ? '✕ Toxic' : '✕ 독성 (TOXIC)'}</span>
           </div>
         );
     }
   };
 
   const handleCopyExpertSummary = async () => {
-    const memoText = resData.field_memo?.trim() ? resData.field_memo.trim() : '없음';
-    const summaryText = [
-      '[산야채 AI 현장 판별 요약]',
-      `• 이름: ${resData.name}`,
-      `• 학명: ${resData.scientific_name || '-'}`,
-      `• 안전 등급: ${briefStatusLabel} (${resData.status})`,
-      `• 일치도: ${resData.confidence}%`,
-      `• 교차 검증 신뢰도: ${confidenceAudit.grade} (${confidenceAudit.rationale})`,
-      `• 핵심 구별점: ${briefDistinction}`,
-      `• 현장 메모: ${memoText}`,
-    ].join('\n');
+    const memoText = resData.field_memo?.trim() ? resData.field_memo.trim() : en ? 'None' : '없음';
+    const summaryText = en
+      ? [
+          '[Sanyachae AI Field Identification Summary]',
+          `• Name: ${resData.name}`,
+          `• Scientific Name: ${resData.scientific_name || '-'}`,
+          `• Safety Grade: ${resData.status}`,
+          `• Match: ${resData.confidence}%`,
+          `• Key Distinction: ${briefDistinction}`,
+          `• Field Memo: ${memoText}`,
+        ].join('\n')
+      : [
+          '[산야채 AI 현장 판별 요약]',
+          `• 이름: ${resData.name}`,
+          `• 학명: ${resData.scientific_name || '-'}`,
+          `• 안전 등급: ${briefStatusLabel} (${resData.status})`,
+          `• 일치도: ${resData.confidence}%`,
+          `• 교차 검증 신뢰도: ${confidenceAudit.grade} (${confidenceAudit.rationale})`,
+          `• 핵심 구별점: ${briefDistinction}`,
+          `• 현장 메모: ${memoText}`,
+        ].join('\n');
 
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -2079,10 +2093,14 @@ const ResultCardView: React.FC<ResultCardProps> = ({
       }
       setSummaryCopied(true);
       triggerSuccessHaptic();
-      onShowToast?.('전문가 확인용 요약이 클립보드에 복사되었습니다.');
+      onShowToast?.(
+        en
+          ? 'Field summary copied to clipboard.'
+          : '전문가 확인용 요약이 클립보드에 복사되었습니다.'
+      );
       setTimeout(() => setSummaryCopied(false), 1500);
     } catch {
-      onShowToast?.('클립보드 복사에 실패했습니다.');
+      onShowToast?.(en ? 'Failed to copy to clipboard.' : '클립보드 복사에 실패했습니다.');
     }
   };
 
@@ -2324,12 +2342,12 @@ const ResultCardView: React.FC<ResultCardProps> = ({
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <span className="text-xs font-semibold text-slate-100 flex items-center gap-1.5 flex-wrap">
             <BookOpen className="w-3.5 h-3.5 text-emerald-400/90" />
-            <span>판별 요약</span>
+            <span>{en ? 'Summary' : '판별 요약'}</span>
             {(resData.confidence < 65 ||
               (Array.isArray(resData.unverified_features) &&
                 resData.unverified_features.filter((f) => typeof f === 'string' && f.trim()).length >= 2)) && (
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-400/30 text-amber-300 font-medium">
-                ! 유보 · 추가 확인 권장
+                {en ? '! Uncertain · Verify' : '! 유보 · 추가 확인 권장'}
               </span>
             )}
             {(resData.capture_mode === '버섯' ||
@@ -2341,29 +2359,27 @@ const ResultCardView: React.FC<ResultCardProps> = ({
               ) ||
               Boolean(toxicName)) && (
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-400/30 text-amber-300 font-medium">
-                고위험군 · 전문가 교차 확인 권장
+                {en ? 'High-Risk · Expert Check' : '고위험군 · 전문가 교차 확인 권장'}
               </span>
             )}
           </span>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
             <button
               type="button"
               onClick={() => setFieldCardOpen(true)}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium border bg-[#0F141B] hover:bg-[#1C2430] border-white/[0.1] text-slate-200 transition active:scale-[0.98] shrink-0"
-              title="캡처 및 공유에 적합한 깔끔한 도감 카드 뷰로 열기"
             >
               <ImageIcon className="w-3 h-3 text-emerald-400/90" />
-              <span>카드 뷰</span>
+              <span>{en ? 'Card View' : '카드 뷰'}</span>
             </button>
             {!isSearchTab && previousResult && (
               <button
                 type="button"
                 onClick={() => setPrevCompareOpen(true)}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium border bg-[#0F141B] hover:bg-[#1C2430] border-white/[0.1] text-slate-200 transition active:scale-[0.98] shrink-0"
-                title={`직전 판별(${previousResult.name})과 1:1 비교`}
               >
                 <Columns2 className="w-3 h-3 text-emerald-400/90" />
-                <span>직전 결과와 비교</span>
+                <span>{en ? 'Compare Prev' : '직전 결과와 비교'}</span>
               </button>
             )}
             {!isSearchTab && onConservativeReidentify && (
@@ -2371,10 +2387,9 @@ const ResultCardView: React.FC<ResultCardProps> = ({
                 type="button"
                 onClick={onConservativeReidentify}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium border bg-[#0F141B] hover:bg-[#1C2430] border-amber-400/25 text-amber-300 transition active:scale-[0.98] shrink-0"
-                title="독성·혼동 가능성을 최우선으로 의심하는 보수적 2차 교차 검증으로 다시 분석"
               >
                 <ShieldAlert className="w-3 h-3" />
-                <span>보수적 재판별</span>
+                <span>{en ? 'Strict Rescan' : '보수적 재판별'}</span>
               </button>
             )}
             {onToggleRecheck && (
@@ -2387,10 +2402,17 @@ const ResultCardView: React.FC<ResultCardProps> = ({
                     ? 'bg-amber-500/15 border-amber-400/35 text-amber-300'
                     : 'bg-[#0F141B] hover:bg-[#1C2430] border-white/[0.1] text-slate-200'
                 }`}
-                title="내 도감에서 재확인 필요 항목으로 고정"
               >
                 <Pin className="w-3 h-3" />
-                <span>{isRecheckPinned ? '재확인됨' : '재확인 핀'}</span>
+                <span>
+                  {isRecheckPinned
+                    ? en
+                      ? 'Pinned'
+                      : '재확인됨'
+                    : en
+                    ? 'Pin Recheck'
+                    : '재확인 핀'}
+                </span>
               </button>
             )}
             {isChannelConnected && onSendToChannel && (
@@ -2401,14 +2423,21 @@ const ResultCardView: React.FC<ResultCardProps> = ({
                     resData.confidence < 65 ||
                     (Array.isArray(resData.unverified_features) &&
                       resData.unverified_features.filter((f) => typeof f === 'string' && f.trim()).length >= 2);
-                  const gradeSymbol =
-                    resData.status === 'TOXIC'
-                      ? '✕ 독성'
+                  const gradeSymbol = en
+                    ? resData.status === 'TOXIC'
+                      ? '✕ Toxic'
                       : resData.status === 'CAUTION'
-                      ? '△ 주의'
+                      ? '△ Caution'
                       : isHold
-                      ? '! 유보'
-                      : '○ 식용';
+                      ? '! Uncertain'
+                      : '○ Edible'
+                    : resData.status === 'TOXIC'
+                    ? '✕ 독성'
+                    : resData.status === 'CAUTION'
+                    ? '△ 주의'
+                    : isHold
+                    ? '! 유보'
+                    : '○ 식용';
                   const summary = `${resData.name}(${gradeSymbol}) · ${briefDistinction}`;
                   const ok = onSendToChannel(summary);
                   if (ok) {
@@ -2418,17 +2447,16 @@ const ResultCardView: React.FC<ResultCardProps> = ({
                   }
                 }}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)] transition active:scale-[0.98] shrink-0"
-                title="연결된 동행 채널에 판별 요약을 바로 전송합니다"
               >
                 {channelSent ? (
                   <>
                     <Check className="w-3 h-3" />
-                    <span>전송됨</span>
+                    <span>{en ? 'Sent' : '전송됨'}</span>
                   </>
                 ) : (
                   <>
                     <Send className="w-3 h-3" />
-                    <span>채널 전송</span>
+                    <span>{en ? 'Send to Channel' : '채널 전송'}</span>
                   </>
                 )}
               </button>
@@ -2437,17 +2465,16 @@ const ResultCardView: React.FC<ResultCardProps> = ({
               type="button"
               onClick={handleCopyExpertSummary}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium border bg-[#0F141B] hover:bg-[#1C2430] border-white/[0.1] text-slate-200 transition active:scale-[0.98] shrink-0"
-              title="전문가 확인용 요약 텍스트를 클립보드에 복사합니다"
             >
               {summaryCopied ? (
                 <>
                   <Check className="w-3 h-3 text-emerald-400" />
-                  <span className="text-emerald-300">복사됨</span>
+                  <span className="text-emerald-300">{en ? 'Copied' : '복사됨'}</span>
                 </>
               ) : (
                 <>
                   <Copy className="w-3 h-3 text-slate-300" />
-                  <span>요약 복사</span>
+                  <span>{en ? 'Copy Summary' : '요약 복사'}</span>
                 </>
               )}
             </button>
@@ -2748,32 +2775,39 @@ const ResultCardView: React.FC<ResultCardProps> = ({
                 confidence={resData.confidence}
                 status={resData.status}
                 size={84}
+                locale={locale}
               />
               <div className="flex-1 grid grid-cols-3 divide-x divide-[var(--border-hairline)] text-center min-w-0">
                 <div className="px-1.5 py-1 flex flex-col gap-0.5">
-                  <span className="text-[10px] text-slate-400">신뢰도</span>
+                  <span className="text-[10px] text-slate-400">{en ? 'Match' : '신뢰도'}</span>
                   <span className="text-xs tabular-nums text-slate-100">
                     {resData.confidence}%
                   </span>
                 </div>
                 <div className="px-1.5 py-1 flex flex-col gap-0.5">
-                  <span className="text-[10px] text-slate-400">미확인</span>
+                  <span className="text-[10px] text-slate-400">{en ? 'Unverified' : '미확인'}</span>
                   <span
                     className={`text-xs tabular-nums ${
                       unverifiedCount > 0 ? 'text-amber-300' : 'text-slate-200'
                     }`}
                   >
-                    {unverifiedCount > 0 ? `${unverifiedCount}개` : '없음'}
+                    {unverifiedCount > 0
+                      ? en
+                        ? `${unverifiedCount}`
+                        : `${unverifiedCount}개`
+                      : en
+                      ? 'None'
+                      : '없음'}
                   </span>
                 </div>
                 <div className="px-1.5 py-1 flex flex-col gap-0.5">
-                  <span className="text-[10px] text-slate-400">혼입/시기</span>
+                  <span className="text-[10px] text-slate-400">{en ? 'Season/Mix' : '혼입/시기'}</span>
                   <span
                     className={`text-xs ${
                       hasAlert ? 'text-amber-300' : 'text-slate-200'
                     }`}
                   >
-                    {hasAlert ? '주의' : '양호'}
+                    {hasAlert ? (en ? 'Caution' : '주의') : en ? 'OK' : '양호'}
                   </span>
                 </div>
               </div>
@@ -3007,6 +3041,7 @@ const ResultCardView: React.FC<ResultCardProps> = ({
         {/* Clean Screenshot/Share Field Guide Card Modal */}
         {fieldCardOpen && (
           <FieldGuideCardModal
+            locale={locale}
             name={resData.name}
             scientificName={resData.scientific_name}
             category={resData.category}
@@ -6164,6 +6199,7 @@ export default function App() {
       {!safetyConsentAccepted && (
         <Suspense fallback={null}>
           <LazySafetyConsentModal
+            locale={locale}
             onAccept={(hideForToday) => {
               saveSafetyNoticeChoice(hideForToday);
               setSafetyConsentAccepted(true);
@@ -6399,6 +6435,7 @@ export default function App() {
             ref={companionChannelRef}
             open={companionSafetyOpen}
             isOnline={isOnline}
+            locale={locale}
             onConnectionStateChange={(connected, peerCount) => {
               setCompanionChannelConnected(connected);
               setCompanionPeerCount(peerCount);
@@ -6435,6 +6472,7 @@ export default function App() {
       {/* Offline Emergency Response Modal */}
       {emergencyModalOpen && (
         <EmergencyGuideModal
+          locale={locale}
           recentItem={
             photoResult
               ? { name: photoResult.name, status: photoResult.status, timestamp: Date.now() }
@@ -6485,16 +6523,18 @@ export default function App() {
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-slate-100 flex items-center gap-1.5">
                   <Camera className="w-3.5 h-3.5 text-emerald-400/90" />
-                  다각도 사진 촬영 (최대 3장)
+                  {locale === 'en' ? 'Multi-angle Photo Scan (Max 3)' : '다각도 사진 촬영 (최대 3장)'}
                 </span>
                 <div className="flex items-center gap-2 text-[11px]">
-                  <span className="text-slate-500 font-mono">오늘 판별 {todayPhotoCount}회</span>
+                  <span className="text-slate-500 font-mono">
+                    {locale === 'en' ? `Today ${todayPhotoCount}` : `오늘 판별 ${todayPhotoCount}회`}
+                  </span>
                   <span className="text-slate-600">·</span>
                   <span className="text-slate-400">
-                    {uploadedCount === 0 && '1장 이상 필수'}
-                    {uploadedCount === 1 && '1장 완료'}
-                    {uploadedCount === 2 && '2장 완료'}
-                    {uploadedCount === 3 && '3장 완비'}
+                    {uploadedCount === 0 && (locale === 'en' ? '1+ photo required' : '1장 이상 필수')}
+                    {uploadedCount === 1 && (locale === 'en' ? '1 added' : '1장 완료')}
+                    {uploadedCount === 2 && (locale === 'en' ? '2 added' : '2장 완료')}
+                    {uploadedCount === 3 && (locale === 'en' ? '3 ready' : '3장 완비')}
                   </span>
                 </div>
               </div>
@@ -7222,6 +7262,7 @@ export default function App() {
                   onOpenOfflineToxicRef={handleOpenOfflineToxicReference}
                   isChannelConnected={companionChannelConnected}
                   onSendToChannel={handleSendResultToCompanionChannel}
+                  locale={locale}
                   onUpdateResult={(updated) => {
                     setPhotoResult(updated);
                     saveToEncyclopedia(updated);
@@ -7239,7 +7280,10 @@ export default function App() {
             {/* Search Box */}
             <div className="bg-[#161D26] border border-white/[0.08] rounded-2xl p-4 shadow-lg flex flex-col gap-3">
               <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                <Search className="w-3.5 h-3.5 text-emerald-400" /> 산나물·버섯·약초 통합 검색
+                <Search className="w-3.5 h-3.5 text-emerald-400" />{' '}
+                {locale === 'en'
+                  ? 'Wild Plant · Mushroom · Herb Search'
+                  : '산나물·버섯·약초 통합 검색'}
               </label>
               <div className="flex gap-1.5">
                 <input
@@ -7249,7 +7293,11 @@ export default function App() {
                   onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
                   placeholder={
                     isSearchListening
-                      ? '음성을 듣고 있습니다. 산나물이나 버섯 이름을 말씀해 주세요.'
+                      ? locale === 'en'
+                        ? 'Listening... Speak a plant or mushroom name.'
+                        : '음성을 듣고 있습니다. 산나물이나 버섯 이름을 말씀해 주세요.'
+                      : locale === 'en'
+                      ? 'e.g. Wild garlic, Chanterelle, Gomchwi'
                       : '예: 곰취 효능, 인삼, 능이버섯'
                   }
                   className="flex-1 bg-[#0F141B] border border-white/[0.1] rounded-xl px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60 transition"
@@ -7435,6 +7483,7 @@ export default function App() {
                 onOpenOfflineToxicRef={handleOpenOfflineToxicReference}
                 isChannelConnected={companionChannelConnected}
                 onSendToChannel={handleSendResultToCompanionChannel}
+                locale={locale}
                 onUpdateResult={(updated) => {
                   setSearchResult(updated);
                   saveToEncyclopedia(updated);

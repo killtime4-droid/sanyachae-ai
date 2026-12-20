@@ -24,6 +24,7 @@ import {
   playCompanionPingTone,
   startEmergencyWhistle,
 } from '../utils/emergencyAudio.ts';
+import type { ResolvedLocale } from '../i18n.ts';
 
 export interface CompanionChannelHandle {
   sendExternalSummary: (summary: string) => boolean;
@@ -32,6 +33,7 @@ export interface CompanionChannelHandle {
 export interface CompanionSafetyModalProps {
   open: boolean;
   isOnline: boolean;
+  locale?: ResolvedLocale;
   recentResultSummary?: string | null;
   onConnectionStateChange?: (connected: boolean, peerCount: number) => void;
   onShowToast?: (msg: string) => void;
@@ -93,7 +95,8 @@ function saveNickname(value: string): void {
 }
 
 const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionSafetyModalProps>(
-  ({ open, isOnline, recentResultSummary, onConnectionStateChange, onShowToast, onClose }, ref) => {
+  ({ open, isOnline, locale = 'ko', recentResultSummary, onConnectionStateChange, onShowToast, onClose }, ref) => {
+    const en = locale === 'en';
     const [activeSubTab, setActiveSubTab] = useState<'emergency' | 'channel'>('emergency');
 
     // 1) Offline Emergency Whistle & SOS Flash State
@@ -763,7 +766,7 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                 fontWeight: 500,
               }}
             >
-              정지
+              {en ? 'STOP' : '정지'}
             </button>
           </div>
         )}
@@ -785,17 +788,19 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
               <div className="px-4 py-3.5 border-b border-[var(--border-hairline)] flex items-center justify-between gap-2 shrink-0">
                 <div className="min-w-0">
                   <h2 className="text-[15px] text-[var(--text-primary)] truncate" style={{ fontWeight: 500 }}>
-                    동행 안전 · 비상 신호
+                    {en ? 'Companion Safety · SOS' : '동행 안전 · 비상 신호'}
                   </h2>
                   <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 truncate">
-                    오프라인 비상 호각 · SOS 점멸 · P2P 동행 채널
+                    {en
+                      ? 'Offline Whistle · Night SOS · P2P Companion Channel'
+                      : '오프라인 비상 호각 · SOS 점멸 · P2P 동행 채널'}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={onClose}
                   className="w-11 h-11 flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0 transition"
-                  aria-label="닫기"
+                  aria-label={en ? 'Close' : '닫기'}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -812,7 +817,7 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                       : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  비상 호각 · SOS
+                  {en ? 'Whistle · SOS' : '비상 호각 · SOS'}
                 </button>
                 <button
                   type="button"
@@ -823,7 +828,7 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                       : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  <span>동행 채널</span>
+                  <span>{en ? 'Companion Channel' : '동행 채널'}</span>
                   {isChannelLive && (
                     <span className="text-[11px] tabular-nums">({connectedPeerCount})</span>
                   )}
@@ -839,11 +844,15 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                       <div className="flex items-center justify-between gap-2">
                         <div>
                           <h3 className="text-[14px] text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
-                            비상 호각 신호음
+                            {en ? 'Emergency Whistle Tone' : '비상 호각 신호음'}
                           </h3>
                           <p className="text-xs text-[var(--text-secondary)] mt-0.5 tabular-nums">
                             {whistleMode === 'sos'
-                              ? '2950 Hz 국제 조난 SOS(··· --- ···) 리듬 · 오프라인'
+                              ? en
+                                ? '2950 Hz International SOS (··· --- ···) · Offline'
+                                : '2950 Hz 국제 조난 SOS(··· --- ···) 리듬 · 오프라인'
+                              : en
+                              ? '2880–3150 Hz High-Freq Pulse · 100% Offline'
                               : '2880~3150 Hz 간헐적 고주파 · 100% 오프라인 동작'}
                           </p>
                         </div>
@@ -853,7 +862,7 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                             color: whistleActive ? 'var(--safe-toxic)' : 'var(--text-secondary)',
                           }}
                         >
-                          {whistleActive ? '송출 중' : '대기'}
+                          {whistleActive ? (en ? 'Active' : '송출 중') : en ? 'Standby' : '대기'}
                         </span>
                       </div>
 
@@ -869,7 +878,7 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                               : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                           }`}
                         >
-                          연속 고주파
+                          {en ? 'Continuous Tone' : '연속 고주파'}
                         </button>
                         <button
                           type="button"
@@ -881,7 +890,7 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                               : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                           }`}
                         >
-                          SOS 패턴(··· --- ···)
+                          {en ? 'SOS Pattern (··· --- ···)' : 'SOS 패턴(··· --- ···)'}
                         </button>
                       </div>
 
@@ -897,13 +906,19 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                         {whistleActive ? (
                           <>
                             <Square className="w-4 h-4 fill-current" />
-                            <span>정지</span>
+                            <span>{en ? 'Stop' : '정지'}</span>
                           </>
                         ) : (
                           <>
                             <Volume2 className="w-4 h-4" />
                             <span>
-                              {whistleMode === 'sos' ? 'SOS 패턴 호각 켜기' : '비상 호각 켜기'}
+                              {whistleMode === 'sos'
+                                ? en
+                                  ? 'Start SOS Whistle'
+                                  : 'SOS 패턴 호각 켜기'
+                                : en
+                                ? 'Start Emergency Whistle'
+                                : '비상 호각 켜기'}
                             </span>
                           </>
                         )}
@@ -915,14 +930,16 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                       <div className="flex items-center justify-between gap-2">
                         <div>
                           <h3 className="text-[14px] text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
-                            야간 SOS 화면 점멸
+                            {en ? 'Night SOS Screen Flash' : '야간 SOS 화면 점멸'}
                           </h3>
                           <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                            고대비 흰색·검정 SOS(··· --- ···) 모스 부호 점멸
+                            {en
+                              ? 'High-contrast white/black SOS (··· --- ···) Morse flash'
+                              : '고대비 흰색·검정 SOS(··· --- ···) 모스 부호 점멸'}
                           </p>
                         </div>
                         <span className="text-xs text-[var(--text-secondary)] shrink-0">
-                          {sosActive ? '점멸 중' : '대기'}
+                          {sosActive ? (en ? 'Flashing' : '점멸 중') : en ? 'Standby' : '대기'}
                         </span>
                       </div>
 
@@ -932,26 +949,38 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                         className="w-full min-h-[48px] px-4 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] text-xs flex items-center justify-center gap-2 transition"
                       >
                         <Sun className="w-4 h-4 text-[var(--accent)]" />
-                        <span>{sosActive ? 'SOS 점멸 정지' : '야간 SOS 점멸 시작'}</span>
+                        <span>
+                          {sosActive
+                            ? en
+                              ? 'Stop SOS Flash'
+                              : 'SOS 점멸 정지'
+                            : en
+                            ? 'Start Night SOS Flash'
+                            : '야간 SOS 점멸 시작'}
+                        </span>
                       </button>
                     </div>
 
                     <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
-                      통신이 완전히 끊긴 산속에서도 즉시 작동합니다. 기기 미디어 음량을 최대로 올리면 더 멀리 전달됩니다.
+                      {en
+                        ? 'Works 100% offline in zero-signal mountain areas. Set media volume to maximum for greater outdoor range.'
+                        : '통신이 완전히 끊긴 산속에서도 즉시 작동합니다. 기기 미디어 음량을 최대로 올리면 더 멀리 전달됩니다.'}
                     </p>
                   </>
                 ) : !isOnline && connectionState !== 'disconnected' ? (
                   <div className="py-8 flex flex-col items-center text-center gap-2.5">
                     <WifiOff className="w-5 h-5 text-[var(--safe-caution)]" />
                     <p className="text-xs text-[var(--text-primary)] leading-relaxed">
-                      인터넷 연결 시 동행 채널을 사용할 수 있습니다 (비상 호각은 오프라인 사용 가능)
+                      {en
+                        ? 'Companion Channel requires an internet connection (Emergency Whistle works offline).'
+                        : '인터넷 연결 시 동행 채널을 사용할 수 있습니다 (비상 호각은 오프라인 사용 가능)'}
                     </p>
                     <button
                       type="button"
                       onClick={() => setActiveSubTab('emergency')}
                       className="mt-1 min-h-[44px] px-4 text-xs text-[var(--accent)] hover:opacity-80 transition"
                     >
-                      비상 호각 탭으로 이동
+                      {en ? 'Go to Emergency Whistle' : '비상 호각 탭으로 이동'}
                     </button>
                   </div>
                 ) : (
@@ -961,20 +990,22 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                         <div className="grid grid-cols-2 gap-2">
                           <div className="flex flex-col gap-1 min-w-0">
                             <label className="text-[11px] text-[var(--text-secondary)]">
-                              채널 코드 (4~8자)
+                              {en ? 'Channel Code (4–8)' : '채널 코드 (4~8자)'}
                             </label>
                             <input
                               type="text"
                               value={channelCode}
                               onChange={(e) => setChannelCode(sanitizeChannelCode(e.target.value))}
-                              placeholder="예: SAN77"
+                              placeholder={en ? 'e.g. SAN77' : '예: SAN77'}
                               maxLength={8}
                               disabled={connectionState === 'connecting'}
                               className="w-full min-h-[44px] px-3 rounded-lg bg-[var(--bg-inset)] border border-[var(--border-hairline)] text-xs tabular-nums text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent)]"
                             />
                           </div>
                           <div className="flex flex-col gap-1 min-w-0">
-                            <label className="text-[11px] text-[var(--text-secondary)]">닉네임</label>
+                            <label className="text-[11px] text-[var(--text-secondary)]">
+                              {en ? 'Nickname' : '닉네임'}
+                            </label>
                             <input
                               type="text"
                               value={nickname}
@@ -983,7 +1014,7 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                                 setNickname(next);
                                 saveNickname(next);
                               }}
-                              placeholder="산행자"
+                              placeholder={en ? 'Hiker' : '산행자'}
                               maxLength={12}
                               disabled={connectionState === 'connecting'}
                               className="w-full min-h-[44px] px-3 rounded-lg bg-[var(--bg-inset)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent)]"
@@ -998,7 +1029,13 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                             onClick={() => handleStartChannel('host')}
                             className="min-h-[44px] px-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white btn-accent-solid text-xs transition"
                           >
-                            {connectionState === 'connecting' ? '연결 중...' : '방 열기(호스트)'}
+                            {connectionState === 'connecting'
+                              ? en
+                                ? 'Connecting...'
+                                : '연결 중...'
+                              : en
+                              ? 'Host Room'
+                              : '방 열기(호스트)'}
                           </button>
                           <button
                             type="button"
@@ -1006,7 +1043,7 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                             onClick={() => handleStartChannel('guest')}
                             className="min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] hover:bg-[var(--bg-hover)] disabled:opacity-50 text-[var(--text-primary)] text-xs transition"
                           >
-                            참여하기
+                            {en ? 'Join Room' : '참여하기'}
                           </button>
                         </div>
 
@@ -1017,7 +1054,9 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                         )}
 
                         <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed pt-1 border-t border-[var(--border-hairline)]">
-                          일행과 같은 채널 코드를 입력하고 한 명은 [방 열기], 다른 일행은 [참여하기]를 누르면 별도 가입 없이 P2P로 연결됩니다. 대화는 서버에 저장되지 않습니다.
+                          {en
+                            ? 'Enter the same channel code with companions. One taps Host Room and others tap Join Room for serverless P2P messaging. Messages are not stored on any server.'
+                            : '일행과 같은 채널 코드를 입력하고 한 명은 [방 열기], 다른 일행은 [참여하기]를 누르면 별도 가입 없이 P2P로 연결됩니다. 대화는 서버에 저장되지 않습니다.'}
                         </p>
                       </>
                     ) : (
@@ -1027,7 +1066,9 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                           <div className="pb-2.5 border-b border-[var(--border-hairline)] flex items-center justify-between gap-2 text-xs">
                             <span className="text-[var(--safe-caution)] flex items-center gap-1.5 min-w-0 truncate">
                               <WifiOff className="w-3.5 h-3.5 shrink-0" />
-                              <span className="truncate">연결 끊김 · 코드 {channelCode}</span>
+                              <span className="truncate">
+                                {en ? `Disconnected · Code ${channelCode}` : `연결 끊김 · 코드 ${channelCode}`}
+                              </span>
                             </span>
                             <div className="flex items-center gap-2 shrink-0">
                               <button
@@ -1037,14 +1078,14 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                                 className="min-h-[36px] px-2.5 rounded-md border border-[var(--accent-border)] text-[var(--accent)] hover:bg-[var(--accent-soft)] disabled:opacity-40 text-[11px] inline-flex items-center gap-1 transition"
                               >
                                 <RefreshCw className="w-3 h-3" />
-                                <span>다시 연결</span>
+                                <span>{en ? 'Reconnect' : '다시 연결'}</span>
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleLeaveRoom(false)}
                                 className="min-h-[36px] px-1.5 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition"
                               >
-                                방 나가기
+                                {en ? 'Leave' : '방 나가기'}
                               </button>
                             </div>
                           </div>
@@ -1055,7 +1096,9 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                               <div className="flex items-center gap-2 min-w-0">
                                 <Radio className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
                                 <span className="text-[var(--text-primary)] tabular-nums truncate">
-                                  코드 {channelCode} · {connectionState === 'host' ? '호스트' : '참여자'}
+                                  {en
+                                    ? `Code ${channelCode} · ${connectionState === 'host' ? 'Host' : 'Guest'}`
+                                    : `코드 ${channelCode} · ${connectionState === 'host' ? '호스트' : '참여자'}`}
                                 </span>
                               </div>
                               <button
@@ -1063,15 +1106,20 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                                 onClick={() => handleLeaveRoom(false)}
                                 className="min-h-[36px] px-2 text-[11px] text-[var(--safe-toxic)] hover:opacity-80 shrink-0 transition"
                               >
-                                방 나가기
+                                {en ? 'Leave' : '방 나가기'}
                               </button>
                             </div>
                             <div className="py-1.5 border-t border-[var(--border-hairline)] flex items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">
                               <span className="truncate">
-                                연결됨 · {peerNames.length > 0 ? peerNames.join(', ') : '상대방 대기 중'}
+                                {en ? 'Connected' : '연결됨'} ·{' '}
+                                {peerNames.length > 0
+                                  ? peerNames.join(', ')
+                                  : en
+                                  ? 'Waiting for peer'
+                                  : '상대방 대기 중'}
                               </span>
                               <span className="tabular-nums shrink-0 whitespace-nowrap">
-                                참여 {connectedPeerCount + 1}명
+                                {en ? `${connectedPeerCount + 1} in room` : `참여 ${connectedPeerCount + 1}명`}
                               </span>
                             </div>
                           </div>
@@ -1086,7 +1134,7 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                             className="min-h-[44px] px-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] hover:bg-[var(--bg-hover)] disabled:opacity-40 text-[var(--text-primary)] text-[11px] flex items-center justify-center gap-1 transition"
                           >
                             <Bell className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-                            <span className="truncate">호출음</span>
+                            <span className="truncate">{en ? 'Ping' : '호출음'}</span>
                           </button>
                           <button
                             type="button"
@@ -1095,7 +1143,15 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                             className="min-h-[44px] px-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] hover:bg-[var(--bg-hover)] disabled:opacity-40 text-[var(--text-primary)] text-[11px] flex items-center justify-center gap-1 transition"
                           >
                             <MapPin className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-                            <span className="truncate">{locatingGps ? '측정 중' : '위치 전송'}</span>
+                            <span className="truncate">
+                              {locatingGps
+                                ? en
+                                  ? 'Locating'
+                                  : '측정 중'
+                                : en
+                                ? 'Send GPS'
+                                : '위치 전송'}
+                            </span>
                           </button>
                           <button
                             type="button"
@@ -1110,12 +1166,12 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                             {voiceActive ? (
                               <>
                                 <MicOff className="w-3.5 h-3.5 shrink-0" />
-                                <span className="truncate">무전 끄기</span>
+                                <span className="truncate">{en ? 'Mute PTT' : '무전 끄기'}</span>
                               </>
                             ) : (
                               <>
                                 <Mic className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-                                <span className="truncate">음성 무전</span>
+                                <span className="truncate">{en ? 'Voice PTT' : '음성 무전'}</span>
                               </>
                             )}
                           </button>
@@ -1132,14 +1188,24 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                         {isChannelLive && recentResultSummary && (
                           <button
                             type="button"
-                            onClick={() => handleSendChat(`[판별 공유] ${recentResultSummary}`)}
+                            onClick={() =>
+                              handleSendChat(
+                                en
+                                  ? `[Scan Share] ${recentResultSummary}`
+                                  : `[판별 공유] ${recentResultSummary}`
+                              )
+                            }
                             className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--border-hairline)] hover:bg-[var(--bg-hover)] text-xs text-[var(--accent)] flex items-center justify-between gap-2 transition"
                           >
                             <span className="flex items-center gap-1.5 min-w-0 truncate">
                               <Share2 className="w-3.5 h-3.5 shrink-0" />
-                              <span className="truncate">최근 판별 1줄 공유: {recentResultSummary}</span>
+                              <span className="truncate">
+                                {en
+                                  ? `Share latest: ${recentResultSummary}`
+                                  : `최근 판별 1줄 공유: ${recentResultSummary}`}
+                              </span>
                             </span>
-                            <span className="shrink-0">전송</span>
+                            <span className="shrink-0">{en ? 'Send' : '전송'}</span>
                           </button>
                         )}
 
@@ -1150,7 +1216,9 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                         >
                           {messages.length === 0 ? (
                             <div className="h-full flex items-center justify-center text-[11px] text-[var(--text-tertiary)]">
-                              연결된 일행과 짧은 메시지·좌표를 주고받을 수 있습니다.
+                              {en
+                                ? 'Exchange short messages & GPS coordinates with companions.'
+                                : '연결된 일행과 짧은 메시지·좌표를 주고받을 수 있습니다.'}
                             </div>
                           ) : (
                             messages.map((m) => (
@@ -1184,7 +1252,7 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                                       rel="noopener noreferrer"
                                       className="text-[11px] text-[var(--accent)] hover:opacity-80 inline-flex items-center gap-1 transition shrink-0"
                                     >
-                                      <span>지도에서 보기</span>
+                                      <span>{en ? 'View on Map' : '지도에서 보기'}</span>
                                       <ExternalLink className="w-3 h-3" />
                                     </a>
                                   </div>
@@ -1208,7 +1276,15 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                             onKeyDown={(e) => {
                               if (e.key === 'Enter') handleSendChat();
                             }}
-                            placeholder={isChannelLive ? '짧은 메시지 입력' : '다시 연결 후 전송 가능'}
+                            placeholder={
+                              isChannelLive
+                                ? en
+                                  ? 'Type a short message'
+                                  : '짧은 메시지 입력'
+                                : en
+                                ? 'Reconnect to send'
+                                : '다시 연결 후 전송 가능'
+                            }
                             className="flex-1 min-w-0 min-h-[44px] px-3 rounded-lg bg-[var(--bg-inset)] border border-[var(--border-hairline)] disabled:opacity-50 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent)]"
                           />
                           <button
@@ -1218,7 +1294,7 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                             className="min-h-[44px] min-w-[56px] px-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-40 text-white btn-accent-solid text-xs inline-flex items-center justify-center gap-1 shrink-0 transition"
                           >
                             <Send className="w-3.5 h-3.5" />
-                            <span>전송</span>
+                            <span>{en ? 'Send' : '전송'}</span>
                           </button>
                         </div>
                       </>
@@ -1236,10 +1312,10 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                   className="w-full min-h-[44px] px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition"
                 >
                   <span className="text-xs text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
-                    비상 대응 3단계
+                    {en ? 'Emergency 3-Step Guide' : '비상 대응 3단계'}
                   </span>
                   <span className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] shrink-0">
-                    <span>오프라인 3원칙</span>
+                    <span>{en ? 'Offline 3 Rules' : '오프라인 3원칙'}</span>
                     <ChevronRight
                       className={`w-3.5 h-3.5 transition-transform ${
                         emergencyStepsOpen ? 'rotate-90' : ''
@@ -1249,9 +1325,19 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                 </button>
                 {emergencyStepsOpen && (
                   <div className="px-4 pb-3.5 pt-2 border-t border-[var(--border-hairline)] bg-[var(--bg-inset)] flex flex-col gap-1.5 text-[11px] text-[var(--text-secondary)] leading-relaxed animate-fadeIn">
-                    <p>1. 길 잃음·부상: 이동을 멈추고 보온을 유지하며 SOS 호각/점멸로 위치 알리기</p>
-                    <p>2. 독초·독버섯 오식 의심: 무리하게 구토를 유도하지 말고 즉시 119 연락 및 의료기관 이동</p>
-                    <p>3. 판별 자료 지참: 남은 식물체 또는 [내 도감]/[카드 뷰] 사진을 의료진에게 제시</p>
+                    {en ? (
+                      <>
+                        <p>1. Lost or injured: Stop moving, stay warm, and signal your location with SOS whistle/flash.</p>
+                        <p>2. Suspected toxic ingestion: Do not induce vomiting; call 119 immediately and seek medical care.</p>
+                        <p>3. Bring specimen data: Present remaining plant material or Archive/Card View photos to doctors.</p>
+                      </>
+                    ) : (
+                      <>
+                        <p>1. 길 잃음·부상: 이동을 멈추고 보온을 유지하며 SOS 호각/점멸로 위치 알리기</p>
+                        <p>2. 독초·독버섯 오식 의심: 무리하게 구토를 유도하지 말고 즉시 119 연락 및 의료기관 이동</p>
+                        <p>3. 판별 자료 지참: 남은 식물체 또는 [내 도감]/[카드 뷰] 사진을 의료진에게 제시</p>
+                      </>
+                    )}
                   </div>
                 )}
               </div>

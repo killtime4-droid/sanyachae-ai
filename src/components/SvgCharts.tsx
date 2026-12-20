@@ -8,12 +8,14 @@ export interface ConfidenceArcGaugeProps {
   confidence: number;
   status: 'EDIBLE' | 'CAUTION' | 'TOXIC';
   size?: number;
+  locale?: 'ko' | 'en';
 }
 
 export const ConfidenceArcGauge: React.FC<ConfidenceArcGaugeProps> = ({
   confidence,
   status,
   size = 84,
+  locale = 'ko',
 }) => {
   const clamped = Math.max(0, Math.min(100, Math.round(Number(confidence) || 0)));
   const strokeWidth = 6;
@@ -67,7 +69,9 @@ export const ConfidenceArcGauge: React.FC<ConfidenceArcGaugeProps> = ({
           {clamped}%
         </text>
       </svg>
-      <span className="text-[10px] text-[var(--text-secondary)] -mt-1">일치도</span>
+      <span className="text-[10px] text-[var(--text-secondary)] -mt-1">
+        {locale === 'en' ? 'Match' : '일치도'}
+      </span>
     </div>
   );
 };
@@ -80,6 +84,7 @@ export interface SafetyDonutChartProps {
   edible: number;
   caution: number;
   toxic: number;
+  locale?: 'ko' | 'en';
   onSelectStatus?: (status: 'EDIBLE' | 'CAUTION' | 'TOXIC') => void;
 }
 
@@ -87,6 +92,7 @@ export const SafetyDonutChart: React.FC<SafetyDonutChartProps> = ({
   edible,
   caution,
   toxic,
+  locale = 'ko',
   onSelectStatus,
 }) => {
   const total = edible + caution + toxic;
@@ -106,7 +112,7 @@ export const SafetyDonutChart: React.FC<SafetyDonutChartProps> = ({
     {
       key: 'EDIBLE',
       symbol: '○',
-      label: '식용',
+      label: locale === 'en' ? 'Edible' : '식용',
       count: edible,
       pct: total > 0 ? Math.round((edible / total) * 100) : 0,
       color: 'var(--accent)',
@@ -114,7 +120,7 @@ export const SafetyDonutChart: React.FC<SafetyDonutChartProps> = ({
     {
       key: 'CAUTION',
       symbol: '△',
-      label: '주의',
+      label: locale === 'en' ? 'Caution' : '주의',
       count: caution,
       pct: total > 0 ? Math.round((caution / total) * 100) : 0,
       color: 'var(--safe-caution)',
@@ -122,7 +128,7 @@ export const SafetyDonutChart: React.FC<SafetyDonutChartProps> = ({
     {
       key: 'TOXIC',
       symbol: '✕',
-      label: '독성',
+      label: locale === 'en' ? 'Toxic' : '독성',
       count: toxic,
       pct: total > 0 ? Math.max(0, 100 - Math.round((edible / total) * 100) - Math.round((caution / total) * 100)) : 0,
       color: 'var(--safe-toxic)',
@@ -170,7 +176,9 @@ export const SafetyDonutChart: React.FC<SafetyDonutChartProps> = ({
             })}
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-          <span className="text-[10px] text-[var(--text-secondary)]">전체</span>
+          <span className="text-[10px] text-[var(--text-secondary)]">
+            {locale === 'en' ? 'Total' : '전체'}
+          </span>
           <span className="text-lg tabular-nums text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
             {total}
           </span>
@@ -196,7 +204,9 @@ export const SafetyDonutChart: React.FC<SafetyDonutChartProps> = ({
               </span>
             </span>
             <span className="tabular-nums text-[var(--text-secondary)] shrink-0 whitespace-nowrap">
-              <span className="text-[var(--text-primary)]">{seg.count}건</span>
+              <span className="text-[var(--text-primary)]">
+                {seg.count}{locale === 'en' ? '' : '건'}
+              </span>
               <span className="ml-1 text-[11px]">{seg.pct}%</span>
             </span>
           </button>
