@@ -11,6 +11,8 @@ export const USER_SPECIES_DB_KEY = 'userSpeciesDb';
 export const USER_OVERRIDES_KEY = 'userOverrides';
 export const USER_FEEDBACK_KEY = 'userAccuracyFeedback';
 
+import { safeGetJson, safeSetItem } from './storageGuard.ts';
+
 export type UserSpeciesSource = 'public_wiki' | 'wikimedia_commons' | 'ai_scan' | 'user_manual';
 export type AccuracyFeedbackRating = 'accurate' | 'needs_info' | 'edited';
 
@@ -70,23 +72,12 @@ export function buildSpeciesIdentityKey(scientificName?: string | null, name?: s
 }
 
 function safeReadArray<T>(storageKey: string): T[] {
-  try {
-    const raw = localStorage.getItem(storageKey);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as T[]) : [];
-  } catch {
-    return [];
-  }
+  const parsed = safeGetJson<unknown>(storageKey, []);
+  return Array.isArray(parsed) ? (parsed as T[]) : [];
 }
 
 function safeWriteArray<T>(storageKey: string, items: T[]): boolean {
-  try {
-    localStorage.setItem(storageKey, JSON.stringify(items));
-    return true;
-  } catch {
-    return false;
-  }
+  return safeSetItem(storageKey, JSON.stringify(items)).ok;
 }
 
 // ============================================================

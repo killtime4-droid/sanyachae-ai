@@ -40,11 +40,12 @@ import {
 } from './safetyValidator.ts';
 import { getStoredGeminiApiKey } from './apiKeyStorage.ts';
 import { getStoredPlantNetApiKey } from './plantnetClient.ts';
+import { safeGetJson, safeSetItem } from './storageGuard.ts';
 
 export const BACKUP_SCHEMA_VERSION = 1;
-export const BACKUP_APP_VERSION = 'v6.1 (영속 2차)';
-export const BACKUP_APP_VERSION_EN = 'v6.1 (Immortal 2)';
-export const CURRENT_SW_CACHE_KEY = 'sanyachae-static-v7-immortal-2';
+export const BACKUP_APP_VERSION = 'v6.2 (영속 3차)';
+export const BACKUP_APP_VERSION_EN = 'v6.2 (Immortal 3)';
+export const CURRENT_SW_CACHE_KEY = 'sanyachae-static-v8-immortal-3';
 export const STALE_GBIF_CACHE_DAYS = 90;
 const STALE_GBIF_CACHE_MS = STALE_GBIF_CACHE_DAYS * 24 * 60 * 60 * 1000;
 const MAX_MERGED_GBIF_ENTRIES = 150;
@@ -86,15 +87,9 @@ export interface PruneStaleCacheResult {
 }
 
 function readRawGbifCache(): Record<string, GbifTaxonomyMatch> {
-  try {
-    const raw = localStorage.getItem(GBIF_CACHE_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-    return parsed as Record<string, GbifTaxonomyMatch>;
-  } catch {
-    return {};
-  }
+  const parsed = safeGetJson<Record<string, GbifTaxonomyMatch>>(GBIF_CACHE_STORAGE_KEY, {});
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+  return parsed;
 }
 
 function formatYyyymmdd(date: Date): string {
@@ -309,14 +304,10 @@ export function importUserData(rawJsonText: string): ImportUserDataResult {
       }
     }
 
-    try {
-      const nextSpecies = Array.from(map.values())
-        .sort((a, b) => b.savedAt - a.savedAt)
-        .slice(0, 300);
-      localStorage.setItem(USER_SPECIES_DB_KEY, JSON.stringify(nextSpecies));
-    } catch {
-      // ignore storage quota errors
-    }
+    const nextSpecies = Array.from(map.values())
+      .sort((a, b) => b.savedAt - a.savedAt)
+      .slice(0, 300);
+    safeSetItem(USER_SPECIES_DB_KEY, JSON.stringify(nextSpecies));
   }
 
   // 2. Merge `userOverrides`
@@ -398,14 +389,10 @@ export function importUserData(rawJsonText: string): ImportUserDataResult {
       }
     }
 
-    try {
-      const nextOverrides = Array.from(map.values())
-        .sort((a, b) => b.updatedAt - a.updatedAt)
-        .slice(0, 300);
-      localStorage.setItem(USER_OVERRIDES_KEY, JSON.stringify(nextOverrides));
-    } catch {
-      // ignore
-    }
+    const nextOverrides = Array.from(map.values())
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, 300);
+    safeSetItem(USER_OVERRIDES_KEY, JSON.stringify(nextOverrides));
   }
 
   // 3. Merge `gbifCache`
@@ -436,18 +423,14 @@ export function importUserData(rawJsonText: string): ImportUserDataResult {
       }
     }
 
-    try {
-      const sortedEntries = Object.entries(existingMap)
-        .sort((a, b) => (b[1]?.cachedAt || 0) - (a[1]?.cachedAt || 0))
-        .slice(0, MAX_MERGED_GBIF_ENTRIES);
-      const nextMap: Record<string, GbifTaxonomyMatch> = {};
-      for (const [k, v] of sortedEntries) {
-        nextMap[k] = v;
-      }
-      localStorage.setItem(GBIF_CACHE_STORAGE_KEY, JSON.stringify(nextMap));
-    } catch {
-      // ignore
+    const sortedEntries = Object.entries(existingMap)
+      .sort((a, b) => (b[1]?.cachedAt || 0) - (a[1]?.cachedAt || 0))
+      .slice(0, MAX_MERGED_GBIF_ENTRIES);
+    const nextMap: Record<string, GbifTaxonomyMatch> = {};
+    for (const [k, v] of sortedEntries) {
+      nextMap[k] = v;
     }
+    safeSetItem(GBIF_CACHE_STORAGE_KEY, JSON.stringify(nextMap));
   }
 
   // Run integrity audit to keep Constellation status metrics synchronized
@@ -519,11 +502,7 @@ export function pruneStaleGbifCache(): PruneStaleCacheResult {
   }
 
   if (removedCount > 0) {
-    try {
-      localStorage.setItem(GBIF_CACHE_STORAGE_KEY, JSON.stringify(nextMap));
-    } catch {
-      // ignore
-    }
+    safeSetItem(GBIF_CACHE_STORAGE_KEY, JSON.stringify(nextMap));
     runConstellationIntegrityCheck();
   }
 

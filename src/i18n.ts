@@ -371,6 +371,15 @@ const KO_DICT = {
   drawerCopyDiagBtn: '진단 리포트 복사',
   toastDiagCopied: '시스템 진단 리포트가 클립보드에 복사되었습니다. (API 키 원문 제외)',
   toastDiagCopyFail: '진단 리포트 복사에 실패했습니다.',
+
+  // Immortal Phase 3: Storage Auto-Heal & Field Readiness Summary (영속 3차)
+  drawerFieldReadinessTitle: '현장 준비 상태',
+  fieldReadinessDbReady: '오프라인 DB 준비됨',
+  fieldReadinessGuardActive: '안전 검증 활성',
+  fieldReadinessApiKey: 'API 키',
+  fieldReadinessSet: '설정됨',
+  fieldReadinessUnset: '미설정',
+  toastStorageAutoHealed: '저장 공간 부족으로 오래된 캐시를 자동 정리하고 저장을 복구했습니다.',
 } as const;
 
 export type I18nKey = keyof typeof KO_DICT;
@@ -701,6 +710,15 @@ const EN_DICT: Record<I18nKey, string> = {
   drawerCopyDiagBtn: 'Copy Diagnostic Report',
   toastDiagCopied: 'System diagnostic report copied to clipboard. (API keys excluded)',
   toastDiagCopyFail: 'Failed to copy diagnostic report.',
+
+  // Immortal Phase 3: Storage Auto-Heal & Field Readiness Summary (영속 3차)
+  drawerFieldReadinessTitle: 'Field Readiness',
+  fieldReadinessDbReady: 'Offline DB Ready',
+  fieldReadinessGuardActive: 'Safety Guard Active',
+  fieldReadinessApiKey: 'API Key',
+  fieldReadinessSet: 'Set',
+  fieldReadinessUnset: 'Not set',
+  toastStorageAutoHealed: 'Auto-healed storage quota by pruning old cache and retrying save.',
 };
 
 export function t(locale: ResolvedLocale, key: I18nKey): string {

@@ -4,7 +4,7 @@
  * - AI API requests (/api/*, Gemini endpoints) & non-GET requests: Strictly Network-Only
  */
 
-const CACHE_NAME = 'sanyachae-static-v7-immortal-2';
+const CACHE_NAME = 'sanyachae-static-v8-immortal-3';
 const APP_SHELL_URLS = ['./', './index.html', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', (event) => {

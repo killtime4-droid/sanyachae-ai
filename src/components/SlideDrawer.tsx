@@ -152,6 +152,8 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
 }) => {
   const importInputRef = useRef<HTMLInputElement>(null);
   const immortalRestoreInputRef = useRef<HTMLInputElement>(null);
+  const apiKeySectionRef = useRef<HTMLDivElement>(null);
+  const apiKeyInputRef = useRef<HTMLInputElement>(null);
   const [apiKeyStatus, setApiKeyStatus] = useState<'checking' | 'configured' | 'missing' | 'offline'>(
     isOnline ? 'checking' : 'offline'
   );
@@ -366,6 +368,14 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
     );
   };
 
+  const handleJumpToApiKeySetup = () => {
+    setApiKeyEditing(true);
+    window.setTimeout(() => {
+      apiKeySectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      apiKeyInputRef.current?.focus();
+    }, 60);
+  };
+
   const handleCopyDiagnosticReport = async () => {
     const report = buildSystemDiagnosticReport({
       locale,
@@ -508,6 +518,36 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
 
         {/* Scrollable Drawer Body — strictly aligned px-5 on every row */}
         <div className="flex-1 overflow-y-auto divide-y divide-[var(--border-hairline)] text-[13px]">
+          {/* Immortal Phase 3: 3-Second Pre-Hike Field Readiness 1-Line Summary */}
+          <div className="px-5 py-2.5 bg-[var(--bg-inset)] flex flex-col gap-1">
+            <span className="text-[11px] text-[var(--text-secondary)]" style={{ fontWeight: 500 }}>
+              {t(locale, 'drawerFieldReadinessTitle')}
+            </span>
+            <div
+              className="text-xs text-[var(--text-primary)] leading-snug flex items-center flex-wrap gap-x-1.5 gap-y-0.5"
+              style={{ fontWeight: 400 }}
+            >
+              <span>{t(locale, 'fieldReadinessDbReady')}</span>
+              <span className="text-[var(--text-secondary)]">·</span>
+              <span>{t(locale, 'fieldReadinessGuardActive')}</span>
+              <span className="text-[var(--text-secondary)]">·</span>
+              {storedApiKey || apiKeyStatus === 'configured' ? (
+                <span className="text-[var(--accent)]" style={{ fontWeight: 500 }}>
+                  {t(locale, 'fieldReadinessApiKey')} {t(locale, 'fieldReadinessSet')}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleJumpToApiKeySetup}
+                  className="text-[var(--accent)] underline underline-offset-2 hover:opacity-80 transition text-left"
+                  style={{ fontWeight: 500 }}
+                >
+                  {t(locale, 'fieldReadinessApiKey')} {t(locale, 'fieldReadinessUnset')}
+                </button>
+              )}
+            </div>
+          </div>
+
           {/* Section 1: Display & Power */}
           <div className="py-2">
             <div className="px-5 py-2 text-[11px] text-[var(--text-secondary)]">
@@ -677,7 +717,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
             </div>
 
             {/* Gemini API Key Safe Management Row */}
-            <div className="px-5 py-2.5 flex flex-col gap-2">
+            <div ref={apiKeySectionRef} className="px-5 py-2.5 flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <span className="text-[var(--text-primary)] flex items-center gap-2">
@@ -726,6 +766,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
               {apiKeyEditing && (
                 <div className="pl-6 flex items-center gap-1.5">
                   <input
+                    ref={apiKeyInputRef}
                     type="password"
                     value={apiKeyDraft}
                     onChange={(e) => setApiKeyDraft(e.target.value)}
@@ -1467,8 +1508,8 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
             <div className="flex items-center justify-between gap-2">
               <span className="text-[var(--text-primary)] truncate">
                 {en
-                  ? 'Sanyachae AI · Field Guide v6.1 (Immortal 2)'
-                  : '산야채-ai · Field Guide v6.1 (영속 2차)'}
+                  ? 'Sanyachae AI · Field Guide v6.2 (Immortal 3)'
+                  : '산야채-ai · Field Guide v6.2 (영속 3차)'}
               </span>
               <button
                 type="button"

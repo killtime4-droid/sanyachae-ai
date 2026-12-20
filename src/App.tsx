@@ -6390,8 +6390,12 @@ export default function App() {
       setShowQueueRecoveryBanner(false);
     };
 
+    const handleStorageAutoHeal = () => {
+      showToast(t(resolveLocale(localeSetting), 'toastStorageAutoHealed'));
+    };
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    window.addEventListener('sanyachae-storage-autoheal', handleStorageAutoHeal);
     getOfflineQueue().then((items) => {
       setOfflineQueue(items);
       if (
@@ -6407,6 +6411,7 @@ export default function App() {
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('sanyachae-storage-autoheal', handleStorageAutoHeal);
       searchSpeechRef.current?.stop();
       searchSpeechRef.current = null;
     };

@@ -13,6 +13,8 @@ const GBIF_API_ENDPOINT = 'https://api.gbif.org/v1/species/match';
 const GBIF_TIMEOUT_MS = 5000;
 const MAX_GBIF_CACHE_ENTRIES = 150;
 
+import { safeGetJson, safeSetItem } from './storageGuard.ts';
+
 export interface GbifTaxonomyMatch {
   queryName: string;
   matchType: string;
@@ -52,40 +54,22 @@ export function isPlausibleScientificName(raw: string | null | undefined): boole
 }
 
 function readGbifCacheMap(): Record<string, GbifTaxonomyMatch> {
-  try {
-    const raw = localStorage.getItem(GBIF_CACHE_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-    return parsed as Record<string, GbifTaxonomyMatch>;
-  } catch {
-    return {};
-  }
+  const parsed = safeGetJson<Record<string, GbifTaxonomyMatch>>(GBIF_CACHE_STORAGE_KEY, {});
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+  return parsed;
 }
 
 function writeGbifCacheMap(map: Record<string, GbifTaxonomyMatch>): void {
   const entries = Object.entries(map);
-  // Prune oldest entries if exceeding cap
   if (entries.length > MAX_GBIF_CACHE_ENTRIES) {
     entries.sort((a, b) => (b[1]?.cachedAt || 0) - (a[1]?.cachedAt || 0));
   }
-  let working = entries.slice(0, MAX_GBIF_CACHE_ENTRIES);
-  while (working.length > 0) {
-    try {
-      const nextObj: Record<string, GbifTaxonomyMatch> = {};
-      for (const [k, v] of working) {
-        nextObj[k] = v;
-      }
-      localStorage.setItem(GBIF_CACHE_STORAGE_KEY, JSON.stringify(nextObj));
-      return;
-    } catch {
-      if (working.length > 1) {
-        working = working.slice(0, Math.floor(working.length * 0.8));
-      } else {
-        return;
-      }
-    }
+  const kept = entries.slice(0, MAX_GBIF_CACHE_ENTRIES);
+  const nextObj: Record<string, GbifTaxonomyMatch> = {};
+  for (const [k, v] of kept) {
+    nextObj[k] = v;
   }
+  safeSetItem(GBIF_CACHE_STORAGE_KEY, JSON.stringify(nextObj));
 }
 
 export function getCachedGbifMatch(scientificName: string): GbifTaxonomyMatch | null {
