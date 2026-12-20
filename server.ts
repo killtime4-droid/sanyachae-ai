@@ -659,6 +659,46 @@ ${String(question).trim()}`;
     }
   });
 
+  // API endpoint for automatic English translation fallback of cached/legacy results
+  app.post('/api/translate', async (req, res) => {
+    try {
+      const { result, targetLanguage } = req.body;
+      if (!result || typeof result !== 'object') {
+        return res.status(400).json({ error: 'Result payload is required.' });
+      }
+      if (!ai) {
+        return res.status(500).json({ error: 'GEMINI_API_KEY is not configured.' });
+      }
+
+      const lang = targetLanguage === 'ko' ? 'Korean (ko)' : 'English (en)';
+      const prompt = `IMPORTANT: The user's app language is ${lang}. Translate ALL descriptive JSON string values (name, category, basis, summary, key differences, warnings, edibility notes, look-alikes, culinary/prep notes, quick_diff, detailed_info, preparation, recipe, donguibogam, disclaimer) strictly into natural ${lang}.
+Keep all JSON keys, numbers, booleans, nulls, "status" enum (EDIBLE/CAUTION/TOXIC), and "scientific_name" intact. Do NOT leave Korean text when target is English. Output ONLY valid JSON.
+
+${JSON.stringify(result)}`;
+
+      const response = await callGeminiWithRetry(ai, async (modelName) => {
+        return await ai.models.generateContent({
+          model: modelName,
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            temperature: 0.1,
+          },
+        });
+      });
+
+      const text = response.text;
+      if (!text) {
+        return res.status(500).json({ error: 'Empty translation response.' });
+      }
+      const parsed = safeParseAiJson(text);
+      res.json(parsed);
+    } catch (error: any) {
+      console.error('Translate error:', error);
+      res.status(500).json({ error: 'Translation failed.' });
+    }
+  });
+
   // Vite middleware in dev mode
   const vite = await createViteServer({
     server: { middlewareMode: true },

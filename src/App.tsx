@@ -107,6 +107,10 @@ import {
   clearWikiCache,
   type PublicWikiSummary,
 } from './utils/wikiPublicClient.ts';
+import {
+  autoTranslateResultToEnglish,
+  hasKoreanTextInResult,
+} from './utils/resultTranslator.ts';
 import { recordSystemEvent } from './utils/systemEventLog.ts';
 import {
   AppLocaleSetting,
@@ -1696,7 +1700,7 @@ interface ResultCardProps {
 }
 
 const ResultCardView: React.FC<ResultCardProps> = ({
-  resData,
+  resData: rawResData,
   isSearchTab,
   onCandidateClick,
   onRequestAdditionalPhoto,
@@ -1723,6 +1727,61 @@ const ResultCardView: React.FC<ResultCardProps> = ({
   locale = 'ko'
 }) => {
   const en = locale === 'en';
+  const [translatedResData, setTranslatedResData] = useState<WildEdibleResult | null>(null);
+  const [isAutoTranslatingEn, setIsAutoTranslatingEn] = useState<boolean>(false);
+
+  // Auto-English translation fallback whenever EN mode receives any Korean result content
+  useEffect(() => {
+    let cancelled = false;
+    if (locale !== 'en' || !hasKoreanTextInResult(rawResData)) {
+      setTranslatedResData(null);
+      setIsAutoTranslatingEn(false);
+      return;
+    }
+
+    // Priority 1: Built-in Local DB English fields (instant, zero API call)
+    const localHit = findLocalSpeciesMatch(rawResData.scientific_name || rawResData.name);
+    if (localHit && rawResData.data_source === 'local_db') {
+      const rebuilt = buildResultFromLocalSpecies(localHit, 'en');
+      setTranslatedResData({
+        ...rebuilt,
+        image_url: rawResData.image_url ?? rebuilt.image_url,
+        image_credit: rawResData.image_credit ?? rebuilt.image_credit,
+        wiki_page_url: rawResData.wiki_page_url ?? rebuilt.wiki_page_url,
+      });
+      setIsAutoTranslatingEn(false);
+      return;
+    }
+
+    // Priority 2: Automatic 1-shot AI English translation (cached in localStorage `en` namespace)
+    setIsAutoTranslatingEn(true);
+    autoTranslateResultToEnglish(rawResData)
+      .then((tr) => {
+        if (cancelled) return;
+        if (tr) {
+          setTranslatedResData(tr);
+        } else if (localHit) {
+          // Graceful offline/no-key fallback to Local DB English fields if species is known
+          const rebuilt = buildResultFromLocalSpecies(localHit, 'en');
+          setTranslatedResData({
+            ...rebuilt,
+            data_source: rawResData.data_source || rebuilt.data_source,
+            confidence: rawResData.confidence,
+            image_url: rawResData.image_url ?? rebuilt.image_url,
+            image_credit: rawResData.image_credit ?? rebuilt.image_credit,
+          });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsAutoTranslatingEn(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [rawResData, locale]);
+
+  const resData = en && translatedResData ? translatedResData : rawResData;
   const [openSections, setOpenSections] = useState<SectionOpenState>(DEFAULT_SECTION_STATE);
   
   // Home ingredients interactive recipe state
@@ -2760,12 +2819,12 @@ const ResultCardView: React.FC<ResultCardProps> = ({
               {isSafety30Speaking ? (
                 <>
                   <Square className="w-3 h-3 fill-current" />
-                  <span>브리핑 중지</span>
+                  <span>{t(locale, 'rcBriefingStop')}</span>
                 </>
               ) : (
                 <>
                   <Volume2 className="w-3 h-3 text-emerald-400/90" />
-                  <span>30초 브리핑</span>
+                  <span>{t(locale, 'rcBriefing30s')}</span>
                 </>
               )}
             </button>
@@ -2777,35 +2836,42 @@ const ResultCardView: React.FC<ResultCardProps> = ({
                   ? 'bg-rose-500/15 border-rose-400/35 text-rose-200'
                   : 'bg-[#0F141B] hover:bg-[#1C2430] border-white/[0.1] text-slate-200'
               }`}
-              title="핵심 3줄 요약을 음성으로 듣기"
+              title={en ? 'Listen to 3-line summary' : '핵심 3줄 요약을 음성으로 듣기'}
             >
               {isBriefing3Speaking ? (
                 <>
                   <Square className="w-3 h-3 fill-current" />
-                  <span>중지</span>
+                  <span>{t(locale, 'rcStopAudio')}</span>
                 </>
               ) : (
                 <>
                   <Volume2 className="w-3 h-3 text-emerald-400/90" />
-                  <span>요약 듣기</span>
+                  <span>{t(locale, 'rcListenSummary')}</span>
                 </>
               )}
             </button>
           </div>
         </div>
 
+        {isAutoTranslatingEn && (
+          <div className="text-[11px] text-[#1699B8] border-b border-[var(--border)] pb-1.5 flex items-center gap-1.5">
+            <RefreshCw className="w-3 h-3 animate-spin shrink-0" />
+            <span>{t(locale, 'rcTranslatingEn')}</span>
+          </div>
+        )}
+
         <div className="flex flex-col gap-1.5 text-xs leading-snug bg-[#0F141B] rounded-xl p-3 border border-white/[0.06]">
           <div className="flex items-start gap-2">
-            <span className="text-[11px] font-semibold text-emerald-300/90 shrink-0 w-16">결론</span>
-            <span className="text-slate-100 font-semibold">{briefConclusion}</span>
+            <span className="text-[11px] font-normal text-emerald-300/90 shrink-0 w-16">{t(locale, 'rcConclusion')}</span>
+            <span className="text-slate-100 font-medium">{briefConclusion}</span>
           </div>
           <div className="flex items-start gap-2">
-            <span className="text-[11px] font-semibold text-amber-300/90 shrink-0 w-16">구별 기준</span>
+            <span className="text-[11px] font-normal text-amber-300/90 shrink-0 w-16">{t(locale, 'rcDistinctionRule')}</span>
             <span className="text-slate-300">{briefDistinction}</span>
           </div>
           <div className="flex items-start gap-2">
-            <span className="text-[11px] font-semibold text-slate-400 shrink-0 w-16">권장 조치</span>
-            <span className={isSafeEdibleBrief ? 'text-emerald-200/90' : 'text-amber-200 font-medium'}>
+            <span className="text-[11px] font-normal text-slate-400 shrink-0 w-16">{t(locale, 'rcRecAction')}</span>
+            <span className={isSafeEdibleBrief ? 'text-emerald-200/90' : 'text-amber-200 font-normal'}>
               {briefAction}
             </span>
           </div>
@@ -2815,7 +2881,7 @@ const ResultCardView: React.FC<ResultCardProps> = ({
       {/* Multi-Signal Confidence Audit Strip */}
       <div className="bg-[#161D26] border border-white/[0.08] rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2.5 flex-wrap">
         <span
-          className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border shrink-0 ${
+          className={`text-[11px] font-normal px-2.5 py-0.5 rounded-full border shrink-0 ${
             confidenceAudit.grade === '높음'
               ? 'bg-emerald-500/10 border-emerald-400/25 text-emerald-300'
               : confidenceAudit.grade === '보통'
@@ -2823,10 +2889,23 @@ const ResultCardView: React.FC<ResultCardProps> = ({
               : 'bg-rose-500/10 border-rose-400/25 text-rose-300'
           }`}
         >
-          교차 검증 신뢰도: {confidenceAudit.grade}
+          {t(locale, 'rcCrossConfidence')}:{' '}
+          {en
+            ? confidenceAudit.grade === '높음'
+              ? 'High'
+              : confidenceAudit.grade === '보통'
+              ? 'Moderate'
+              : 'Low'
+            : confidenceAudit.grade}
         </span>
         <span className="text-[11px] text-slate-400 leading-snug flex-1 min-w-[180px]">
-          {confidenceAudit.rationale}
+          {en
+            ? confidenceAudit.grade === '높음'
+              ? 'Cross-checked against field guide safety criteria.'
+              : confidenceAudit.grade === '보통'
+              ? 'Verify distinguishing traits and look-alikes before any use.'
+              : 'Low certainty — do not consume without expert verification.'
+            : confidenceAudit.rationale}
         </span>
       </div>
 
@@ -3020,28 +3099,28 @@ const ResultCardView: React.FC<ResultCardProps> = ({
           </div>
           <div className="text-right flex flex-col items-end gap-2">
             <div>
-              <div className="text-[11px] text-slate-400 mb-1">식용 판정</div>
+              <div className="text-[11px] text-slate-400 mb-1">{t(locale, 'rcEdibilityVerdict')}</div>
               {getStatusBadge(resData.status)}
             </div>
             <button
               type="button"
               onClick={handleToggleSpeech}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition active:scale-[0.98] ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-normal border transition active:scale-[0.98] ${
                 isSpeaking
                   ? 'bg-rose-500/20 border-rose-500/40 text-rose-300 hover:bg-rose-500/30'
-                  : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/25'
+                  : 'bg-[#1699B8]/15 border-[#1699B8]/35 text-[#1699B8] hover:bg-[#1699B8]/25'
               }`}
-              title="핵심 내용을 한국어 음성으로 브리핑합니다"
+              title={en ? 'Read key summary aloud' : '핵심 내용을 한국어 음성으로 브리핑합니다'}
             >
               {isSpeaking ? (
                 <>
                   <Square className="w-3.5 h-3.5 fill-current" />
-                  <span>음성 중지</span>
+                  <span>{t(locale, 'rcVoiceStop')}</span>
                 </>
               ) : (
                 <>
-                  <Volume2 className="w-3.5 h-3.5 text-emerald-400/90" />
-                  <span>음성 안내</span>
+                  <Volume2 className="w-3.5 h-3.5 text-[#1699B8]" />
+                  <span>{t(locale, 'rcVoiceGuide')}</span>
                 </>
               )}
             </button>
@@ -3136,10 +3215,10 @@ const ResultCardView: React.FC<ResultCardProps> = ({
             <CalendarClock className="w-4 h-4 text-yellow-400 shrink-0 mt-0.5" />
             <div className="flex flex-col gap-1">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-yellow-500/25 border border-yellow-400/40 text-yellow-200">
-                  계절·시기 교차 검증 경고
+                <span className="text-[11px] font-normal px-2 py-0.5 rounded-full bg-yellow-500/25 border border-yellow-400/40 text-yellow-200">
+                  {t(locale, 'rcSeasonWarningTitle')}
                 </span>
-                <span className="text-[11px] text-yellow-300/80">제철 불일치 감지</span>
+                <span className="text-[11px] text-yellow-300/80">{t(locale, 'rcSeasonMismatchBadge')}</span>
               </div>
               <p className="text-xs text-yellow-100/95 leading-relaxed">{seasonWarningText}</p>
             </div>
@@ -3149,15 +3228,21 @@ const ResultCardView: React.FC<ResultCardProps> = ({
         {/* Confidence Gauge Bar Component */}
         <div className="bg-[#0F141B] rounded-xl p-3.5 border border-white/[0.08] flex flex-col gap-2">
           <div className="flex items-center justify-between text-xs">
-            <div className="flex items-center gap-1.5 font-semibold text-slate-200">
-              <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-              <span>AI 판별 일치도</span>
+            <div className="flex items-center gap-1.5 font-normal text-slate-200">
+              <Sparkles className="w-3.5 h-3.5 text-[#1699B8]" />
+              <span>{t(locale, 'rcAiMatchRate')}</span>
               <span className={`text-[10px] px-2 py-0.5 rounded-full border ${confStyle.badgeBg}`}>
-                {confStyle.label}
+                {en
+                  ? resData.confidence >= 85
+                    ? 'High'
+                    : resData.confidence >= 65
+                    ? 'Moderate'
+                    : 'Low'
+                  : confStyle.label}
               </span>
             </div>
-            <span className={`font-bold font-mono text-sm ${confStyle.textColor}`}>
-              일치도 {resData.confidence}%
+            <span className={`font-medium tabular-nums text-sm ${confStyle.textColor}`}>
+              {t(locale, 'rcMatchLabel')} {resData.confidence}%
             </span>
           </div>
           {/* Progress Bar with 3-tier colors */}
@@ -3212,16 +3297,16 @@ const ResultCardView: React.FC<ResultCardProps> = ({
         {/* Basis */}
         <div className="bg-[#0F141B] rounded-xl p-3.5 border border-white/[0.08] flex flex-col gap-1.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-              <Info className="w-3.5 h-3.5 text-emerald-400" /> 판별 근거 및 식생 특징
+            <span className="text-xs font-normal text-slate-300 flex items-center gap-1.5">
+              <Info className="w-3.5 h-3.5 text-[#1699B8]" /> {t(locale, 'rcBasisHeading')}
             </span>
             <button
               type="button"
               onClick={() => setLargeDistinctionOpen(true)}
-              className="px-2 py-0.5 rounded-md bg-[#161D26] hover:bg-[#1E2733] border border-white/[0.08] text-[11px] font-medium text-slate-200 transition shrink-0"
-              title="햇빛 아래에서 핵심 구별 포인트만 큰 글씨로 보기"
+              className="px-2 py-0.5 rounded-md bg-[#161D26] hover:bg-[#1E2733] border border-white/[0.08] text-[11px] font-normal text-slate-200 transition shrink-0"
+              title={en ? 'View key traits in large high-contrast text' : '햇빛 아래에서 핵심 구별 포인트만 큰 글씨로 보기'}
             >
-              크게 보기
+              {t(locale, 'rcLargeView')}
             </button>
           </div>
           <p className="text-xs text-slate-300 leading-relaxed">{resData.basis}</p>
@@ -3886,14 +3971,14 @@ const ResultCardView: React.FC<ResultCardProps> = ({
         return (
           <div className="flex items-center justify-between px-1 py-2 border-b border-[var(--border-hairline)] text-xs">
             <span className="text-[var(--text-secondary)] flex items-center gap-1.5">
-              <Layers className="w-3.5 h-3.5 text-[var(--accent)]" /> 분석 상세 항목
+              <Layers className="w-3.5 h-3.5 text-[var(--accent)]" /> {t(locale, 'rcAnalysisDetails')}
             </span>
             <button
               type="button"
               onClick={allSectionsOpen ? handleCollapseAll : handleExpandAll}
               className="text-xs text-[var(--accent)] hover:opacity-80 transition"
             >
-              {allSectionsOpen ? '모두 접기' : '모두 펼치기'}
+              {allSectionsOpen ? t(locale, 'collapseAll') : t(locale, 'expandAll')}
             </button>
           </div>
         );
@@ -3910,15 +3995,15 @@ const ResultCardView: React.FC<ResultCardProps> = ({
             <div className="flex items-center gap-3">
               <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0 animate-pulse" />
               <div>
-                <h3 className="text-sm font-bold text-rose-300 flex items-center gap-1.5 flex-wrap">
-                  <span>유사 독성 종 구별 기준</span>
+                <h3 className="text-sm font-medium text-rose-300 flex items-center gap-1.5 flex-wrap">
+                  <span>{t(locale, 'rcToxicSectionTitle')}</span>
                   {toxicName && (
-                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-rose-500/25 border border-rose-500/40 text-rose-200 font-semibold">
-                      혼동 위험: {toxicName}
+                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-rose-500/25 border border-rose-500/40 text-rose-200 font-normal">
+                      {t(locale, 'rcToxicConfusionRisk')}: {toxicName}
                     </span>
                   )}
                 </h3>
-                <p className="text-[11px] text-rose-300/80">안전을 위해 최우선 확인 필요</p>
+                <p className="text-[11px] text-rose-300/80">{t(locale, 'rcToxicTopPriority')}</p>
               </div>
             </div>
             <ChevronDown
@@ -3933,26 +4018,26 @@ const ResultCardView: React.FC<ResultCardProps> = ({
               {/* Decisive 1-Line Difference Comparison Table */}
               {quickDiffRows.length > 0 && (
                 <div className="bg-[#0F141B]/90 border border-rose-500/30 rounded-xl overflow-hidden mt-2">
-                  <div className="px-3 py-1.5 bg-rose-500/15 border-b border-rose-500/25 text-[11px] font-bold text-rose-200">
-                    결정적 1줄 차이 대조표
+                  <div className="px-3 py-1.5 bg-rose-500/15 border-b border-rose-500/25 text-[11px] font-medium text-rose-200">
+                    {t(locale, 'rcQuickDiffTitle')}
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-[11px]">
                       <thead>
                         <tr className="border-b border-white/[0.08] text-slate-400">
-                          <th className="py-2 px-2.5 font-semibold w-[24%]">구분</th>
-                          <th className="py-2 px-2.5 font-semibold text-emerald-300 w-[38%]">
+                          <th className="py-2 px-2.5 font-medium w-[24%]">{t(locale, 'rcQuickDiffCol')}</th>
+                          <th className="py-2 px-2.5 font-medium text-emerald-300 w-[38%]">
                             {resData.name}
                           </th>
-                          <th className="py-2 px-2.5 font-semibold text-rose-300 w-[38%]">
-                            {toxicName || '유사 독초'}
+                          <th className="py-2 px-2.5 font-medium text-rose-300 w-[38%]">
+                            {toxicName || t(locale, 'rcToxicDefaultName')}
                           </th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-800/80">
                         {quickDiffRows.map((row, idx) => (
                           <tr key={`${row.feature}_${idx}`} className="align-top">
-                            <td className="py-2 px-2.5 font-semibold text-slate-300">
+                            <td className="py-2 px-2.5 font-medium text-slate-300">
                               {row.feature}
                             </td>
                             <td className="py-2 px-2.5 text-slate-200 leading-snug">
@@ -3977,56 +4062,58 @@ const ResultCardView: React.FC<ResultCardProps> = ({
               {toxicName && (
                 <div className="pt-1 flex flex-col gap-2">
                   <div className="flex items-center justify-between text-xs px-1">
-                    <span className="font-bold text-slate-200 flex items-center gap-1.5">
-                      <Columns2 className="w-3.5 h-3.5 text-emerald-400" />
-                      실물 표본 좌우 비교 (대조)
+                    <span className="font-medium text-slate-200 flex items-center gap-1.5">
+                      <Columns2 className="w-3.5 h-3.5 text-[#1699B8]" />
+                      {t(locale, 'rcSideBySideTitle')}
                     </span>
-                    <span className="text-[10px] text-slate-400">위키미디어 공용 표본</span>
+                    <span className="text-[10px] text-slate-400">{t(locale, 'rcWikimediaSpecimen')}</span>
                   </div>
 
                   <div className="grid grid-cols-2 gap-2.5">
                     {/* Left: Target Plant */}
                     <div className="flex flex-col gap-1.5 bg-[#0F141B]/60 p-2 rounded-xl border border-emerald-500/30">
                       <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-semibold text-emerald-300 truncate max-w-[90px]">
+                        <span className="font-medium text-emerald-300 truncate max-w-[90px]">
                           {resData.name}
                         </span>
                         <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-400 shrink-0">
-                          식별 대상
+                          {t(locale, 'rcTargetLabel')}
                         </span>
                       </div>
                       <WikiReferenceImage
                         scientificName={resData.scientific_name}
                         commonName={resData.name}
                         title={resData.name}
-                        badgeTitle="식별 대상 표본"
+                        badgeTitle={t(locale, 'rcTargetBadge')}
                         accent="emerald"
                         compact={true}
+                        locale={locale}
                       />
                     </div>
 
                     {/* Right: Toxic Lookalike */}
                     <div className="flex flex-col gap-1.5 bg-[#0F141B]/60 p-2 rounded-xl border border-rose-500/40">
                       <div className="flex items-center justify-between gap-1 text-[11px]">
-                        <span className="font-semibold text-rose-300 truncate">
+                        <span className="font-medium text-rose-300 truncate">
                           {toxicName}
                         </span>
                         <button
                           type="button"
                           onClick={() => onCandidateClick(toxicName)}
-                          className="text-[10px] px-1.5 py-0.5 rounded-md bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/25 text-rose-200 font-medium shrink-0 transition"
-                          title={`${toxicName} 통합 검색으로 바로 보기`}
+                          className="text-[10px] px-1.5 py-0.5 rounded-md bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/25 text-rose-200 font-normal shrink-0 transition"
+                          title={en ? `Search "${toxicName}" in Field Guide` : `${toxicName} 통합 검색으로 바로 보기`}
                         >
-                          도감 보기
+                          {t(locale, 'rcViewGuideLink')}
                         </button>
                       </div>
                       <WikiReferenceImage
                         scientificName={toxicScientificName || undefined}
                         commonName={toxicName}
                         title={toxicName}
-                        badgeTitle="유사 독초 표본"
+                        badgeTitle={t(locale, 'rcToxicBadge')}
                         accent="rose"
                         compact={true}
+                        locale={locale}
                       />
                     </div>
                   </div>
@@ -4037,22 +4124,36 @@ const ResultCardView: React.FC<ResultCardProps> = ({
               {toxicName && (
                 <div className="flex flex-col gap-1.5 pt-1">
                   <a
-                    href={`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(toxicName + ' 독초 독버섯')}`}
+                    href={`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(
+                      en ? `${toxicName} toxic plant mushroom` : `${toxicName} 독초 독버섯`
+                    )}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full py-2.5 px-3.5 rounded-xl bg-rose-950/70 hover:bg-rose-900/80 border border-rose-500/40 text-rose-200 hover:text-white font-medium text-xs flex items-center justify-center gap-2 transition shadow-sm group"
+                    className="w-full py-2.5 px-3.5 rounded-xl bg-rose-950/70 hover:bg-rose-900/80 border border-rose-500/40 text-rose-200 hover:text-white font-normal text-xs flex items-center justify-center gap-2 transition shadow-sm group"
                   >
                     <Search className="w-3.5 h-3.5 text-rose-400 group-hover:scale-110 transition-transform" />
-                    <span>구글에서 "{toxicName}" 독초 사진 비교 검색</span>
+                    <span>
+                      {en
+                        ? `Compare "${toxicName}" Toxic Photos on Google`
+                        : `구글에서 "${toxicName}" 독초 사진 비교 검색`}
+                    </span>
                     <ExternalLink className="w-3 h-3 text-rose-300 ml-0.5" />
                   </a>
                   <a
-                    href={`https://www.google.com/search?q=${encodeURIComponent(resData.name + ' ' + toxicName + ' 구별법 차이점')}`}
+                    href={`https://www.google.com/search?q=${encodeURIComponent(
+                      en
+                        ? `${resData.name} vs ${toxicName} difference identification`
+                        : `${resData.name} ${toxicName} 구별법 차이점`
+                    )}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="w-full py-2 px-3 rounded-lg bg-black/40 hover:bg-black/60 border border-white/[0.08] text-[11px] text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1.5 transition"
                   >
-                    <span>{resData.name} vs {toxicName} 구별법 검색</span>
+                    <span>
+                      {en
+                        ? `Search ${resData.name} vs ${toxicName} Differences`
+                        : `${resData.name} vs ${toxicName} 구별법 검색`}
+                    </span>
                     <ExternalLink className="w-3 h-3 text-slate-500" />
                   </a>
                 </div>
@@ -4070,7 +4171,9 @@ const ResultCardView: React.FC<ResultCardProps> = ({
         for (const row of quickDiffRows.slice(0, 3)) {
           checklistItems.push({
             title: `[${row.feature}] ${row.target}`,
-            detail: `${toxicName || '유사 독초'} 차이: ${row.toxic}`,
+            detail: en
+              ? `${toxicName || t(locale, 'rcToxicDefaultName')} diff: ${row.toxic}`
+              : `${toxicName || '유사 독초'} 차이: ${row.toxic}`,
           });
         }
         if (checklistItems.length < 3) {
@@ -4082,20 +4185,35 @@ const ResultCardView: React.FC<ResultCardProps> = ({
             });
           }
         }
-        const fallbackChecks = [
-          {
-            title: '잎 뒷면·줄기 단면·뿌리(또는 주름살) 등 숨겨진 부위 특징 직접 확인',
-            detail: '겉모습만으로 판단하지 말고 절단면·냄새·유액 유무를 함께 점검하세요.',
-          },
-          {
-            title: '유사 독초·독버섯과의 자생 환경 및 시기 일치 여부 확인',
-            detail: '혼생 가능성이 있는 서식지에서는 개체별 교차 확인이 필수입니다.',
-          },
-          {
-            title: '채취·섭취 전 전문가 또는 도감 2차 교차 확인 완료',
-            detail: '조금이라도 불확실하면 채취하지 않는 것이 가장 안전합니다.',
-          },
-        ];
+        const fallbackChecks = en
+          ? [
+              {
+                title: 'Inspect hidden traits: leaf underside veins, stem cross-section, root, or gills',
+                detail: 'Never judge by surface alone—check cut surface, scent, and sap.',
+              },
+              {
+                title: 'Verify habitat and season against toxic look-alikes',
+                detail: 'In overlapping habitats, inspect every single plant individually.',
+              },
+              {
+                title: 'Complete secondary expert or field guide verification before foraging',
+                detail: 'When in doubt, never harvest or consume.',
+              },
+            ]
+          : [
+              {
+                title: '잎 뒷면·줄기 단면·뿌리(또는 주름살) 등 숨겨진 부위 특징 직접 확인',
+                detail: '겉모습만으로 판단하지 말고 절단면·냄새·유액 유무를 함께 점검하세요.',
+              },
+              {
+                title: '유사 독초·독버섯과의 자생 환경 및 시기 일치 여부 확인',
+                detail: '혼생 가능성이 있는 서식지에서는 개체별 교차 확인이 필수입니다.',
+              },
+              {
+                title: '채취·섭취 전 전문가 또는 도감 2차 교차 확인 완료',
+                detail: '조금이라도 불확실하면 채취하지 않는 것이 가장 안전합니다.',
+              },
+            ];
         for (const fb of fallbackChecks) {
           if (checklistItems.length >= 3) break;
           checklistItems.push(fb);
@@ -4113,18 +4231,18 @@ const ResultCardView: React.FC<ResultCardProps> = ({
                     allChecked ? 'text-emerald-400/90' : 'text-amber-400/90'
                   }`}
                 />
-                <h3 className="text-xs font-semibold text-slate-100">현장 2중 확인</h3>
+                <h3 className="text-xs font-medium text-slate-100">{t(locale, 'rcChecklistTitle')}</h3>
               </div>
               <span
-                className={`text-[10px] px-2 py-0.5 rounded-full font-medium border ${
+                className={`text-[10px] px-2 py-0.5 rounded-full font-normal tabular-nums border ${
                   allChecked
                     ? 'bg-emerald-500/10 border-emerald-400/25 text-emerald-300'
                     : 'bg-amber-500/10 border-amber-400/25 text-amber-300'
                 }`}
               >
                 {allChecked
-                  ? `확인 완료 (${checkedCount}/${checklistItems.length})`
-                  : `확인 미완료 (${checkedCount}/${checklistItems.length})`}
+                  ? `${t(locale, 'rcChecklistDone')} (${checkedCount}/${checklistItems.length})`
+                  : `${t(locale, 'rcChecklistPending')} (${checkedCount}/${checklistItems.length})`}
               </span>
             </div>
 
@@ -4169,13 +4287,13 @@ const ResultCardView: React.FC<ResultCardProps> = ({
 
             {allChecked && onSaveToEncyclopedia && (
               <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-[11px] text-emerald-300/90 font-medium">
-                  현장 2중 확인 완료 · 기록을 도감에 안전하게 남겨두세요
+                <span className="text-[11px] text-emerald-300/90 font-normal">
+                  {t(locale, 'rcChecklistCompleteHint')}
                 </span>
                 <button
                   type="button"
                   onClick={handleRequestSaveToEncyclopedia}
-                  className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold border flex items-center gap-1 transition shrink-0 ${
+                  className={`px-3 py-1.5 rounded-lg text-[11px] font-medium border flex items-center gap-1 transition shrink-0 ${
                     doubleCheckSaved
                       ? 'bg-[#162620] border-[#3D8B6E]/40 text-emerald-200'
                       : 'bg-[#2F7A60] hover:bg-[#388D6F] border-[#3D8B6E]/40 text-white'
@@ -4184,12 +4302,12 @@ const ResultCardView: React.FC<ResultCardProps> = ({
                   {doubleCheckSaved ? (
                     <>
                       <Check className="w-3 h-3" />
-                      <span>도감 저장됨</span>
+                      <span>{t(locale, 'rcSavedToArchive')}</span>
                     </>
                   ) : (
                     <>
                       <Save className="w-3 h-3" />
-                      <span>내 도감에 저장</span>
+                      <span>{t(locale, 'rcSaveToArchive')}</span>
                     </>
                   )}
                 </button>
@@ -4211,8 +4329,8 @@ const ResultCardView: React.FC<ResultCardProps> = ({
               <Info className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-white">상세 정보 (제철·서식지·효능·보관법)</h3>
-              <p className="text-[11px] text-slate-400">자생 환경, 채취 시기, 보관 방법</p>
+              <h3 className="text-sm font-medium text-white">{t(locale, 'rcAccDetailsTitle')}</h3>
+              <p className="text-[11px] text-slate-400">{t(locale, 'rcAccDetailsSub')}</p>
             </div>
           </div>
           <ChevronDown
@@ -4260,19 +4378,19 @@ const ResultCardView: React.FC<ResultCardProps> = ({
               <BookOpen className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <span>동의보감(東醫寶鑑) 전통 약성</span>
+              <h3 className="text-sm font-medium text-white flex items-center gap-2">
+                <span>{t(locale, 'rcAccDonguiTitle')}</span>
                 {resData.donguibogam?.recorded ? (
-                  <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold">
-                    원문 등재
+                  <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-normal">
+                    {en ? 'Recorded' : '원문 등재'}
                   </span>
                 ) : (
-                  <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 font-medium">
-                    민간·전통
+                  <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 font-normal">
+                    {en ? 'Traditional' : '민간·전통'}
                   </span>
                 )}
               </h3>
-              <p className="text-[11px] text-slate-400">성질·맛(氣味), 귀경(작용 장기), 전통 효능, 금기 체질</p>
+              <p className="text-[11px] text-slate-400">{t(locale, 'rcAccDonguiSub')}</p>
             </div>
           </div>
           <ChevronDown
@@ -4346,9 +4464,20 @@ const ResultCardView: React.FC<ResultCardProps> = ({
               <Droplets className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-white">손질법 & 섭취 전처리 가이드</h3>
-              <p className="text-[11px] text-slate-400">
-                데치는 시간: {resData.preparation.boiling_time_seconds > 0 ? `${resData.preparation.boiling_time_seconds}초` : '해당 없음'} · 우리는 시간: {resData.preparation.soaking_time_minutes > 0 ? `${resData.preparation.soaking_time_minutes}분` : '없음'}
+              <h3 className="text-sm font-medium text-white">{t(locale, 'rcAccPrepTitle')}</h3>
+              <p className="text-[11px] text-slate-400 tabular-nums">
+                {t(locale, 'rcBlanchTime')}:{' '}
+                {resData.preparation.boiling_time_seconds > 0
+                  ? en
+                    ? `${resData.preparation.boiling_time_seconds}s`
+                    : `${resData.preparation.boiling_time_seconds}초`
+                  : t(locale, 'rcNotApplicable')}{' '}
+                · {t(locale, 'rcSoakTime')}:{' '}
+                {resData.preparation.soaking_time_minutes > 0
+                  ? en
+                    ? `${resData.preparation.soaking_time_minutes}m`
+                    : `${resData.preparation.soaking_time_minutes}분`
+                  : t(locale, 'rcNoneLabel')}
               </p>
             </div>
           </div>
@@ -4557,8 +4686,8 @@ const ResultCardView: React.FC<ResultCardProps> = ({
               <Archive className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-white">장기 보관 & 가공 가이드 (장아찌·건나물·담금주)</h3>
-              <p className="text-[11px] text-slate-400">오랫동안 맛있고 안전하게 즐기는 보존법</p>
+              <h3 className="text-sm font-medium text-white">{t(locale, 'rcAccPreservationTitle')}</h3>
+              <p className="text-[11px] text-slate-400">{t(locale, 'rcAccPreservationSub')}</p>
             </div>
           </div>
           <ChevronDown
@@ -4623,8 +4752,8 @@ const ResultCardView: React.FC<ResultCardProps> = ({
                 <Layers className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-white">연관 산나물·버섯 후보</h3>
-                <p className="text-[11px] text-slate-400">클릭 시 해당 품목으로 즉시 검색</p>
+                <h3 className="text-sm font-medium text-white">{t(locale, 'rcAccCandidatesTitle')}</h3>
+                <p className="text-[11px] text-slate-400">{t(locale, 'rcAccCandidatesSub')}</p>
               </div>
             </div>
             <ChevronDown
@@ -4663,16 +4792,16 @@ const ResultCardView: React.FC<ResultCardProps> = ({
               <MessageCircle className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-slate-100 flex items-center gap-1.5">
-                <span>상세 질의응답</span>
+              <h3 className="text-sm font-medium text-slate-100 flex items-center gap-1.5">
+                <span>{t(locale, 'rcAccFollowupTitle')}</span>
                 {followupMessages.length > 0 && (
-                  <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[#0F141B] border border-white/[0.08] text-slate-300 font-mono">
+                  <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[#0F141B] border border-white/[0.08] text-slate-300 tabular-nums">
                     {Math.ceil(followupMessages.length / 2)}
                   </span>
                 )}
               </h3>
               <p className="text-[11px] text-slate-400">
-                현재 판별 결과를 기준으로 추가 확인 사항을 질의합니다
+                {t(locale, 'rcAccFollowupSub')}
               </p>
             </div>
           </div>
@@ -4887,10 +5016,14 @@ const ResultCardView: React.FC<ResultCardProps> = ({
           href={`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(resData.name)}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="w-full py-3.5 px-4 rounded-xl bg-[#161D26] hover:bg-slate-800 border border-slate-700/80 hover:border-emerald-500/50 text-slate-200 hover:text-white font-medium text-xs flex items-center justify-center gap-2 transition shadow-md group"
+          className="w-full py-3.5 px-4 rounded-xl bg-[#161D26] hover:bg-slate-800 border border-slate-700/80 hover:border-emerald-500/50 text-slate-200 hover:text-white font-normal text-xs flex items-center justify-center gap-2 transition shadow-md group"
         >
-          <Search className="w-4 h-4 text-emerald-400 group-hover:scale-110 transition-transform" />
-          <span>구글에서 "{resData.name}" 실제 사진 더 보기</span>
+          <Search className="w-4 h-4 text-[#1699B8] group-hover:scale-110 transition-transform" />
+          <span>
+            {en
+              ? `View More "${resData.name}" Photos on Google`
+              : `구글에서 "${resData.name}" 실제 사진 더 보기`}
+          </span>
           <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-200 ml-0.5" />
         </a>
       </div>
@@ -4923,23 +5056,30 @@ const ResultCardView: React.FC<ResultCardProps> = ({
       {onChangeFieldAction && (
         <div className="bg-[#161D26] border border-white/[0.08] rounded-xl px-3.5 py-2.5 flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <span className="text-[11px] font-medium text-slate-400">현장 조치 상태</span>
+            <span className="text-[11px] font-normal text-slate-400">{t(locale, 'rcFieldActionLabel')}</span>
             <div className="flex items-center gap-1 flex-wrap">
               {FIELD_ACTION_OPTIONS.map((opt) => {
                 const isSelected = fieldAction === opt;
+                const optLabel = en
+                  ? opt === '관찰만'
+                    ? 'Observe Only'
+                    : opt === '사진 기록'
+                    ? 'Photo Log'
+                    : 'Collect / Store'
+                  : opt;
                 return (
                   <button
                     key={opt}
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => onChangeFieldAction(opt)}
-                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium transition ${
+                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-normal transition ${
                       isSelected
-                        ? 'bg-[#2F7A60] border-[#3D8B6E]/40 text-white'
+                        ? 'bg-[#1699B8] border-[#1699B8] text-white'
                         : 'bg-[#0F141B] hover:bg-[#1E2733] border-white/[0.08] text-slate-300'
                     }`}
                   >
-                    {opt}
+                    {optLabel}
                   </button>
                 );
               })}
@@ -4948,7 +5088,9 @@ const ResultCardView: React.FC<ResultCardProps> = ({
           {(resData.status === 'TOXIC' || resData.status === 'CAUTION') &&
             fieldAction === '보관/채취' && (
               <p className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-400/25 rounded-lg px-2.5 py-1.5 leading-snug">
-                안전 장갑 착용 및 다른 식용 식물과 분리 보관을 권장합니다.
+                {en
+                  ? 'Wear protective gloves and store strictly separated from edible plants.'
+                  : '안전 장갑 착용 및 다른 식용 식물과 분리 보관을 권장합니다.'}
               </p>
             )}
         </div>
@@ -4959,18 +5101,18 @@ const ResultCardView: React.FC<ResultCardProps> = ({
         <button
           type="button"
           onClick={handleCopyCompanionShare}
-          className="py-2.5 px-3 rounded-xl bg-[#161D26] hover:bg-[#1E2733] border border-white/[0.08] text-slate-200 font-medium text-xs flex items-center justify-center gap-1.5 transition"
-          title="산행 일행에게 보낼 3줄 초간결 요약을 복사합니다"
+          className="py-2.5 px-3 rounded-xl bg-[#161D26] hover:bg-[#1E2733] border border-white/[0.08] text-slate-200 font-normal text-xs flex items-center justify-center gap-1.5 transition"
+          title={en ? 'Copy concise 3-line summary for hiking companions' : '산행 일행에게 보낼 3줄 초간결 요약을 복사합니다'}
         >
           {companionCopied ? (
             <>
-              <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span className="text-emerald-300">복사됨</span>
+              <Check className="w-3.5 h-3.5 text-[#1699B8] shrink-0" />
+              <span className="text-[#1699B8]">{en ? 'Copied' : '복사됨'}</span>
             </>
           ) : (
             <>
-              <Copy className="w-3.5 h-3.5 text-emerald-400/90 shrink-0" />
-              <span>일행 공유 복사</span>
+              <Copy className="w-3.5 h-3.5 text-[#1699B8] shrink-0" />
+              <span>{t(locale, 'rcShareCompanionBtn')}</span>
             </>
           )}
         </button>
@@ -4978,18 +5120,18 @@ const ResultCardView: React.FC<ResultCardProps> = ({
         <button
           type="button"
           onClick={handleCopyInquirySummary}
-          className="py-2.5 px-3 rounded-xl bg-[#161D26] hover:bg-[#1E2733] border border-white/[0.08] text-slate-200 font-medium text-xs flex items-center justify-center gap-1.5 transition"
-          title="지인·식물 커뮤니티 전문가에게 바로 붙여넣어 문의할 요약 텍스트를 복사합니다"
+          className="py-2.5 px-3 rounded-xl bg-[#161D26] hover:bg-[#1E2733] border border-white/[0.08] text-slate-200 font-normal text-xs flex items-center justify-center gap-1.5 transition"
+          title={en ? 'Copy formatted summary for expert or community 2nd-check' : '지인·식물 커뮤니티 전문가에게 바로 붙여넣어 문의할 요약 텍스트를 복사합니다'}
         >
           {inquiryCopied ? (
             <>
-              <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span className="text-emerald-300">복사됨</span>
+              <Check className="w-3.5 h-3.5 text-[#1699B8] shrink-0" />
+              <span className="text-[#1699B8]">{en ? 'Copied' : '복사됨'}</span>
             </>
           ) : (
             <>
               <Copy className="w-3.5 h-3.5 text-slate-300 shrink-0" />
-              <span>문의용 요약 복사</span>
+              <span>{t(locale, 'rcCopyInquiryBtn')}</span>
             </>
           )}
         </button>
@@ -5000,10 +5142,10 @@ const ResultCardView: React.FC<ResultCardProps> = ({
         <button
           type="button"
           onClick={onOpenEmergencyGuide}
-          className="w-full py-2.5 px-3.5 rounded-xl bg-[#161D26] hover:bg-[#1E2733] border border-rose-400/25 text-rose-300 font-medium text-xs flex items-center justify-center gap-1.5 transition"
+          className="w-full py-2.5 px-3.5 rounded-xl bg-[#161D26] hover:bg-[#1E2733] border border-rose-400/25 text-rose-300 font-normal text-xs flex items-center justify-center gap-1.5 transition"
         >
           <PhoneCall className="w-3.5 h-3.5 shrink-0" />
-          <span>응급 대처 안내 (오프라인 119 · 수칙)</span>
+          <span>{t(locale, 'rcEmergencyGuideBtn')}</span>
         </button>
       )}
 
@@ -5013,7 +5155,7 @@ const ResultCardView: React.FC<ResultCardProps> = ({
           className="fixed inset-0 z-[55] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn"
           role="dialog"
           aria-modal="true"
-          aria-label="위험·재확인 항목 저장 확인"
+          aria-label={t(locale, 'rcSaveConfirmTitle')}
           onClick={() => setSaveGateOpen(false)}
         >
           <div
@@ -5025,9 +5167,17 @@ const ResultCardView: React.FC<ResultCardProps> = ({
                 <ShieldAlert className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-slate-100">기록용 저장 안전 확인</h3>
+                <h3 className="text-sm font-medium text-slate-100">{t(locale, 'rcSaveConfirmTitle')}</h3>
                 <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
-                  <strong>{resData.name}</strong>은(는) 식용 확정이 아닌 위험 또는 재확인 필요 항목입니다.
+                  {en ? (
+                    <>
+                      <strong>{resData.name}</strong> is flagged as hazardous or unverified — not confirmed edible.
+                    </>
+                  ) : (
+                    <>
+                      <strong>{resData.name}</strong>은(는) 식용 확정이 아닌 위험 또는 재확인 필요 항목입니다.
+                    </>
+                  )}
                 </p>
               </div>
             </div>
@@ -5037,18 +5187,22 @@ const ResultCardView: React.FC<ResultCardProps> = ({
                 type="checkbox"
                 checked={saveGateChecked}
                 onChange={(e) => setSaveGateChecked(e.target.checked)}
-                className="mt-0.5 w-4 h-4 rounded accent-[#2F7A60] shrink-0"
+                className="mt-0.5 w-4 h-4 rounded accent-[#1699B8] shrink-0"
               />
-              <span>위험 또는 재확인 필요 항목임을 확인하고 기록용으로 저장합니다</span>
+              <span>
+                {en
+                  ? 'I understand this item is hazardous or unverified and am saving it strictly for field logging.'
+                  : '위험 또는 재확인 필요 항목임을 확인하고 기록용으로 저장합니다'}
+              </span>
             </label>
 
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setSaveGateOpen(false)}
-                className="flex-1 py-2.5 rounded-xl bg-[#0F141B] hover:bg-[#1E2733] border border-white/[0.08] text-slate-300 text-xs font-medium transition"
+                className="flex-1 py-2.5 rounded-xl bg-[#0F141B] hover:bg-[#1E2733] border border-white/[0.08] text-slate-300 text-xs font-normal transition"
               >
-                취소
+                {t(locale, 'cancelBtn')}
               </button>
               <button
                 type="button"
@@ -5058,9 +5212,9 @@ const ResultCardView: React.FC<ResultCardProps> = ({
                   setDoubleCheckSaved(true);
                   setSaveGateOpen(false);
                 }}
-                className="flex-1 py-2.5 rounded-xl bg-[#2F7A60] hover:bg-[#388D6F] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold transition"
+                className="flex-1 py-2.5 rounded-xl bg-[#1699B8] hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-medium transition"
               >
-                기록용으로 저장
+                {t(locale, 'rcSaveForRecordBtn')}
               </button>
             </div>
           </div>
@@ -5197,6 +5351,24 @@ export default function App() {
         wiki_page_url: prev.wiki_page_url ?? rebuilt.wiki_page_url,
       };
     });
+
+    // If a Public Wiki result is currently displayed, immediately re-fetch in the new locale
+    if (searchResult?.data_source === 'public_wiki') {
+      const targetQuery = searchResult.wiki_query || lastSearchedQuery || searchResult.name;
+      if (targetQuery) {
+        fetchPublicWikiSummary(targetQuery, locale, {
+          scientificName: searchResult.scientific_name || undefined,
+        })
+          .then((hit) => {
+            if (hit?.summary) {
+              setSearchResult(buildResultFromPublicWiki(hit.summary, targetQuery, locale));
+            }
+          })
+          .catch(() => {
+            // Leave ResultCardView's auto-English translator to handle gracefully
+          });
+      }
+    }
   }, [locale]);
 
   useEffect(() => {
