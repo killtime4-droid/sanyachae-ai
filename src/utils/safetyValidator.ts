@@ -23,6 +23,7 @@ import {
   type UserSpeciesEntry,
   type UserSpeciesOverride,
 } from './userSpeciesDb.ts';
+import { GBIF_CACHE_STORAGE_KEY, getGbifCacheCount } from './gbifClient.ts';
 
 const CONSTELLATION_STATUS_KEY = 'sanyachae_constellation_status_v1';
 const QUARANTINE_STORAGE_KEY = 'sanyachae_integrity_quarantine_v1';
@@ -37,6 +38,7 @@ export interface ConstellationStatusReport {
   dedupedCount: number;
   repairedCount: number;
   cacheAnomalyCount: number;
+  gbifCacheCount: number;
   lastCheckedAt: number | null;
 }
 
@@ -45,6 +47,7 @@ const DEFAULT_STATUS: ConstellationStatusReport = {
   dedupedCount: 0,
   repairedCount: 0,
   cacheAnomalyCount: 0,
+  gbifCacheCount: 0,
   lastCheckedAt: null,
 };
 
@@ -75,6 +78,9 @@ export function getConstellationStatus(): ConstellationStatusReport {
       cacheAnomalyCount: Number.isFinite(Number(parsed.cacheAnomalyCount))
         ? Math.max(0, Number(parsed.cacheAnomalyCount))
         : 0,
+      gbifCacheCount: Number.isFinite(Number(parsed.gbifCacheCount))
+        ? Math.max(0, Number(parsed.gbifCacheCount))
+        : getGbifCacheCount(),
       lastCheckedAt:
         typeof parsed.lastCheckedAt === 'number' && Number.isFinite(parsed.lastCheckedAt)
           ? parsed.lastCheckedAt
@@ -534,11 +540,59 @@ export function runConstellationIntegrityCheck(): ConstellationStatusReport {
     // ignore
   }
 
+  // 4. Audit & clean `gbifCache`
+  let gbifCacheCount = 0;
+  try {
+    const rawGbif = localStorage.getItem(GBIF_CACHE_STORAGE_KEY);
+    if (rawGbif) {
+      let parsedGbif: unknown;
+      try {
+        parsedGbif = JSON.parse(rawGbif);
+      } catch {
+        appendQuarantineItem(GBIF_CACHE_STORAGE_KEY, rawGbif.slice(0, 500), 'corrupted_json');
+        localStorage.setItem(GBIF_CACHE_STORAGE_KEY, '{}');
+        repairedCount += 1;
+        parsedGbif = {};
+      }
+
+      if (parsedGbif && typeof parsedGbif === 'object' && !Array.isArray(parsedGbif)) {
+        const cleanMap: Record<string, any> = {};
+        let mutated = false;
+        for (const [k, val] of Object.entries(parsedGbif as Record<string, any>)) {
+          if (
+            !val ||
+            typeof val !== 'object' ||
+            Array.isArray(val) ||
+            typeof val.scientificName !== 'string' ||
+            !val.scientificName.trim() ||
+            typeof val.cachedAt !== 'number'
+          ) {
+            repairedCount += 1;
+            mutated = true;
+            continue;
+          }
+          cleanMap[k] = val;
+        }
+        gbifCacheCount = Object.keys(cleanMap).length;
+        if (mutated) {
+          localStorage.setItem(GBIF_CACHE_STORAGE_KEY, JSON.stringify(cleanMap));
+        }
+      } else if (parsedGbif !== null) {
+        appendQuarantineItem(GBIF_CACHE_STORAGE_KEY, parsedGbif, 'invalid_gbif_cache_shape');
+        localStorage.setItem(GBIF_CACHE_STORAGE_KEY, '{}');
+        repairedCount += 1;
+      }
+    }
+  } catch {
+    // ignore
+  }
+
   const nextReport: ConstellationStatusReport = {
     conflictBlockedCount: Math.max(prevStatus.conflictBlockedCount, auditConflictBlocked),
     dedupedCount: prevStatus.dedupedCount + dedupedCount,
     repairedCount: prevStatus.repairedCount + repairedCount,
     cacheAnomalyCount,
+    gbifCacheCount,
     lastCheckedAt: Date.now(),
   };
 

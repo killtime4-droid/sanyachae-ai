@@ -124,6 +124,12 @@ import {
   runConstellationIntegrityCheck,
 } from './utils/safetyValidator.ts';
 import {
+  verifySpeciesWithGbif,
+  isPlausibleScientificName,
+  type GbifTaxonomyMatch,
+  type GbifVerificationState,
+} from './utils/gbifClient.ts';
+import {
   fetchPublicWikiSummary,
   resolveSpeciesReferencePhoto,
   clearWikiCache,
@@ -2027,6 +2033,35 @@ const ResultCardView: React.FC<ResultCardProps> = ({
   const [editCautionKo, setEditCautionKo] = useState<string>('');
   const [editCautionEn, setEditCautionEn] = useState<string>('');
 
+  // Constellation Phase 2: Asynchronous GBIF v1 taxonomy verification
+  const [gbifState, setGbifState] = useState<GbifVerificationState>('idle');
+  const [gbifMatch, setGbifMatch] = useState<GbifTaxonomyMatch | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const sciName = (resData.scientific_name || '').trim();
+    if (!isPlausibleScientificName(sciName)) {
+      setGbifState('idle');
+      setGbifMatch(null);
+      return;
+    }
+    setGbifState('loading');
+    verifySpeciesWithGbif(sciName)
+      .then((res) => {
+        if (cancelled) return;
+        setGbifMatch(res.data);
+        setGbifState(res.state);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setGbifMatch(null);
+        setGbifState('unverified');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [resData.scientific_name]);
+
   useEffect(() => {
     setSavedInUserLocalDb(isInUserSpeciesDb(resData.scientific_name, resData.name));
     setFeedbackRating(getAccuracyFeedbackForSpecies(resData.scientific_name, resData.name));
@@ -2997,6 +3032,53 @@ const ResultCardView: React.FC<ResultCardProps> = ({
         >
           <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
           <span className="truncate">{t(locale, 'safetyGuardEnforcedBadge')}</span>
+        </div>
+      )}
+
+      {/* Constellation Phase 2: GBIF Taxonomy Verification 1-Line Bar */}
+      {gbifState !== 'idle' && (
+        <div className="border-y border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 flex flex-col gap-1">
+          {gbifState === 'verified' && gbifMatch ? (
+            <>
+              <div className="flex items-center justify-between gap-2 flex-wrap text-[11px]">
+                <span className="inline-flex items-center gap-1.5 text-[var(--accent)]" style={{ fontWeight: 500 }}>
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t(locale, 'gbifVerifiedBadge')}</span>
+                  {gbifMatch.status === 'SYNONYM' && (
+                    <span className="px-1.5 py-0.5 rounded border border-[var(--border-hairline)] text-[10px] text-[var(--text-secondary)]" style={{ fontWeight: 400 }}>
+                      {t(locale, 'gbifSynonymLabel')}
+                    </span>
+                  )}
+                </span>
+                {(gbifMatch.family || gbifMatch.genus) && (
+                  <span className="text-[var(--text-secondary)] truncate" style={{ fontWeight: 400 }}>
+                    {gbifMatch.family ? `${t(locale, 'gbifFamilyLabel')} ${gbifMatch.family}` : ''}
+                    {gbifMatch.family && gbifMatch.genus ? ' · ' : ''}
+                    {gbifMatch.genus ? `${t(locale, 'gbifGenusLabel')} ${gbifMatch.genus}` : ''}
+                  </span>
+                )}
+              </div>
+              {gbifMatch.status === 'SYNONYM' && (gbifMatch.acceptedName || gbifMatch.canonicalName) && (
+                <p className="text-[11px] text-[var(--text-secondary)] leading-snug" style={{ fontWeight: 400 }}>
+                  {t(locale, 'gbifAcceptedNameLabel')}:{' '}
+                  <span className="italic text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
+                    {gbifMatch.acceptedName || gbifMatch.canonicalName}
+                  </span>
+                </p>
+              )}
+            </>
+          ) : (
+            <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]" style={{ fontWeight: 400 }}>
+              <span>{t(locale, 'gbifTaxonomyLabel')}</span>
+              <span>
+                {gbifState === 'loading'
+                  ? t(locale, 'gbifChecking')
+                  : gbifState === 'offline'
+                  ? t(locale, 'gbifOfflineLabel')
+                  : t(locale, 'gbifUnverifiedLabel')}
+              </span>
+            </div>
+          )}
         </div>
       )}
 

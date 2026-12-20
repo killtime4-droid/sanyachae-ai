@@ -766,8 +766,8 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
               </div>
               <p className="text-xs tabular-nums text-[var(--text-primary)]" style={{ fontWeight: 400 }}>
                 {en
-                  ? `Blocked ${constellationStatus.conflictBlockedCount} · Deduped ${constellationStatus.dedupedCount}`
-                  : `충돌 차단 ${constellationStatus.conflictBlockedCount}건 · 중복 정리 ${constellationStatus.dedupedCount}건`}
+                  ? `Blocked ${constellationStatus.conflictBlockedCount} · Deduped ${constellationStatus.dedupedCount} · GBIF ${constellationStatus.gbifCacheCount}`
+                  : `충돌 차단 ${constellationStatus.conflictBlockedCount}건 · 중복 정리 ${constellationStatus.dedupedCount}건 · GBIF ${constellationStatus.gbifCacheCount}건`}
               </p>
               {(constellationStatus.repairedCount > 0 || constellationStatus.cacheAnomalyCount > 0) && (
                 <p className="text-[11px] tabular-nums text-[var(--text-secondary)]" style={{ fontWeight: 400 }}>

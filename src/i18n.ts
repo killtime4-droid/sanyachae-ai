@@ -321,6 +321,17 @@ const KO_DICT = {
   drawerRunIntegrityBtn: '무결성 점검 실행',
   drawerIntegrityNotRun: '점검 전',
   toastIntegrityDone: '성좌 무결성 점검을 완료했습니다.',
+
+  // Constellation Phase 2: GBIF Taxonomy Verification (성좌 2차)
+  gbifVerifiedBadge: 'GBIF 학명 검증',
+  gbifTaxonomyLabel: 'GBIF 분류',
+  gbifChecking: 'GBIF 분류 대조 중...',
+  gbifFamilyLabel: '과',
+  gbifGenusLabel: '속',
+  gbifAcceptedNameLabel: '정명',
+  gbifSynonymLabel: '이명',
+  gbifUnverifiedLabel: '미확인',
+  gbifOfflineLabel: '오프라인',
 } as const;
 
 export type I18nKey = keyof typeof KO_DICT;
@@ -601,6 +612,17 @@ const EN_DICT: Record<I18nKey, string> = {
   drawerRunIntegrityBtn: 'Run Integrity Check',
   drawerIntegrityNotRun: 'Not checked',
   toastIntegrityDone: 'Constellation integrity check completed.',
+
+  // Constellation Phase 2: GBIF Taxonomy Verification (성좌 2차)
+  gbifVerifiedBadge: 'GBIF Verified',
+  gbifTaxonomyLabel: 'GBIF Taxonomy',
+  gbifChecking: 'Checking GBIF taxonomy...',
+  gbifFamilyLabel: 'Family',
+  gbifGenusLabel: 'Genus',
+  gbifAcceptedNameLabel: 'Accepted Name',
+  gbifSynonymLabel: 'Synonym',
+  gbifUnverifiedLabel: 'Unverified',
+  gbifOfflineLabel: 'Offline',
 };
 
 export function t(locale: ResolvedLocale, key: I18nKey): string {
