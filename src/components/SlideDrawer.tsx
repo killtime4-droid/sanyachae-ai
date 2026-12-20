@@ -30,6 +30,12 @@ import {
   getUserDbStats,
   type UserDbStats,
 } from '../utils/userSpeciesDb.ts';
+import {
+  formatConstellationCheckTime,
+  getConstellationStatus,
+  runConstellationIntegrityCheck,
+  type ConstellationStatusReport,
+} from '../utils/safetyValidator.ts';
 import { AppLocaleSetting, ResolvedLocale, t } from '../i18n.ts';
 
 const ESTIMATED_LOCAL_STORAGE_QUOTA_BYTES = 5 * 1024 * 1024;
@@ -146,6 +152,9 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
   const [checkingIntegrity, setCheckingIntegrity] = useState<boolean>(false);
   const [updatingApp, setUpdatingApp] = useState<boolean>(false);
   const [userDbStats, setUserDbStats] = useState<UserDbStats>(() => getUserDbStats());
+  const [constellationStatus, setConstellationStatus] = useState<ConstellationStatusReport>(() =>
+    getConstellationStatus()
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -182,6 +191,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
     if (!open) return;
     setStoredApiKey(getStoredGeminiApiKey());
     setUserDbStats(getUserDbStats());
+    setConstellationStatus(getConstellationStatus());
     setApiKeyEditing(false);
     setApiKeyDraft('');
 
@@ -253,6 +263,13 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
     } finally {
       setCheckingIntegrity(false);
     }
+  };
+
+  const handleRunConstellationIntegrity = () => {
+    const report = runConstellationIntegrityCheck();
+    setConstellationStatus(report);
+    setUserDbStats(getUserDbStats());
+    onShowToast?.(t(locale, 'toastIntegrityDone'));
   };
 
   const handleExportUserDbJson = () => {
@@ -734,6 +751,39 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
               >
                 <Download className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
                 <span>{t(locale, 'drawerExportUserDbBtn')}</span>
+              </button>
+            </div>
+
+            {/* Constellation Phase 1: Safety Conflict Guard & Integrity Status (성좌 1차) */}
+            <div className="px-5 py-2.5 border-t border-[var(--border-hairline)] flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-[var(--text-secondary)]" style={{ fontWeight: 500 }}>
+                  {t(locale, 'drawerConstellationTitle')}
+                </span>
+                <span className="text-[11px] tabular-nums text-[var(--text-secondary)]">
+                  {formatConstellationCheckTime(constellationStatus.lastCheckedAt, locale)}
+                </span>
+              </div>
+              <p className="text-xs tabular-nums text-[var(--text-primary)]" style={{ fontWeight: 400 }}>
+                {en
+                  ? `Blocked ${constellationStatus.conflictBlockedCount} · Deduped ${constellationStatus.dedupedCount}`
+                  : `충돌 차단 ${constellationStatus.conflictBlockedCount}건 · 중복 정리 ${constellationStatus.dedupedCount}건`}
+              </p>
+              {(constellationStatus.repairedCount > 0 || constellationStatus.cacheAnomalyCount > 0) && (
+                <p className="text-[11px] tabular-nums text-[var(--text-secondary)]" style={{ fontWeight: 400 }}>
+                  {en
+                    ? `Repaired ${constellationStatus.repairedCount} · Cache flags ${constellationStatus.cacheAnomalyCount}`
+                    : `복구 ${constellationStatus.repairedCount}건 · 캐시 점검 ${constellationStatus.cacheAnomalyCount}건`}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={handleRunConstellationIntegrity}
+                className="w-full py-2 px-3 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-xs text-[var(--text-primary)] flex items-center justify-center gap-1.5 transition"
+                style={{ fontWeight: 500 }}
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                <span>{t(locale, 'drawerRunIntegrityBtn')}</span>
               </button>
             </div>
 

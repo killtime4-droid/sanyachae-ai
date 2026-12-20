@@ -314,6 +314,13 @@ const KO_DICT = {
   drawerExportUserDbBtn: '내 DB JSON 내보내기',
   drawerExportUserDbDoneToast: '자가 축적 로컬 DB JSON 백업 파일을 내보냈습니다.',
   drawerExportUserDbEmptyToast: '내보낼 로컬 축적 종 또는 수정 피드백이 없습니다.',
+
+  // Constellation Phase 1: Safety Conflict Auto-Block & Integrity Audit (성좌 1차)
+  safetyGuardEnforcedBadge: '안전 검증: 기본 DB 독초 경고 우선 적용',
+  drawerConstellationTitle: '성좌 안전 검증',
+  drawerRunIntegrityBtn: '무결성 점검 실행',
+  drawerIntegrityNotRun: '점검 전',
+  toastIntegrityDone: '성좌 무결성 점검을 완료했습니다.',
 } as const;
 
 export type I18nKey = keyof typeof KO_DICT;
@@ -587,6 +594,13 @@ const EN_DICT: Record<I18nKey, string> = {
   drawerExportUserDbBtn: 'Export My DB JSON',
   drawerExportUserDbDoneToast: 'Exported your local DB and feedback overrides as JSON.',
   drawerExportUserDbEmptyToast: 'No saved local species or feedback overrides to export yet.',
+
+  // Constellation Phase 1: Safety Conflict Auto-Block & Integrity Audit (성좌 1차)
+  safetyGuardEnforcedBadge: 'Safety Guard: Base DB toxicity warning enforced',
+  drawerConstellationTitle: 'Constellation Safety Guard',
+  drawerRunIntegrityBtn: 'Run Integrity Check',
+  drawerIntegrityNotRun: 'Not checked',
+  toastIntegrityDone: 'Constellation integrity check completed.',
 };
 
 export function t(locale: ResolvedLocale, key: I18nKey): string {

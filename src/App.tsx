@@ -120,6 +120,10 @@ import {
   type AccuracyFeedbackRating,
 } from './utils/userSpeciesDb.ts';
 import {
+  validateAndEnforceSafetyGuard,
+  runConstellationIntegrityCheck,
+} from './utils/safetyValidator.ts';
+import {
   fetchPublicWikiSummary,
   resolveSpeciesReferencePhoto,
   clearWikiCache,
@@ -1988,10 +1992,17 @@ const ResultCardView: React.FC<ResultCardProps> = ({
     () => findUserOverrideMatch(baseResData.scientific_name, baseResData.name),
     [baseResData.scientific_name, baseResData.name, overrideRevision]
   );
-  const resData = useMemo(
-    () => applyUserOverrideToResult(baseResData, locale, activeOverride).result,
-    [baseResData, locale, activeOverride]
-  );
+  const safetyGuardOutcome = useMemo(() => {
+    const overridden = applyUserOverrideToResult(baseResData, locale, activeOverride).result;
+    return validateAndEnforceSafetyGuard(overridden, locale, {
+      hasUserOverride: Boolean(activeOverride),
+      overrideSummaryText: en ? activeOverride?.summaryEn : activeOverride?.summaryKo,
+      overrideCautionText: en ? activeOverride?.cautionEn : activeOverride?.cautionKo,
+      recordCount: true,
+    });
+  }, [baseResData, locale, activeOverride, en]);
+  const resData = safetyGuardOutcome.result;
+  const safetyGuardEnforced = safetyGuardOutcome.conflictBlocked;
 
   // Self-Accumulating Local DB & Accuracy Feedback Loop state
   const isBuiltInLocalSpecies = useMemo(
@@ -2977,6 +2988,18 @@ const ResultCardView: React.FC<ResultCardProps> = ({
 
   return (
     <div className="flex flex-col gap-4 animate-fadeIn">
+      {/* Constellation Safety Guard 1-Line Conflict-Blocked Badge */}
+      {safetyGuardEnforced && (
+        <div
+          className="border-y border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 flex items-center gap-2 text-[11px] text-[var(--safe-toxic)]"
+          style={{ fontWeight: 500 }}
+          role="status"
+        >
+          <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">{t(locale, 'safetyGuardEnforcedBadge')}</span>
+        </div>
+      )}
+
       {/* Top 3-Line Quick Briefing Card (Outdoor At-a-Glance) */}
       <div
         className={`rounded-2xl p-4 border flex flex-col gap-2.5 ${
@@ -6122,6 +6145,7 @@ export default function App() {
     window.addEventListener('offline', handleOffline);
     getOfflineQueue().then((items) => setOfflineQueue(items));
     setEncyclopediaList(getSavedEncyclopedia());
+    runConstellationIntegrityCheck();
 
     return () => {
       window.removeEventListener('online', handleOnline);
@@ -6616,7 +6640,10 @@ export default function App() {
             }
           : {}),
       };
-      const enrichedData = applyUserOverrideToResult(rawEnrichedData, locale).result;
+      const enrichedData = validateAndEnforceSafetyGuard(
+        applyUserOverrideToResult(rawEnrichedData, locale).result,
+        locale
+      ).result;
       setTodayPhotoCount(incrementTodayPhotoIdentifyCount());
       setPhotoResult(enrichedData);
       pushRecentPhotoCheck(enrichedData);
@@ -7000,10 +7027,18 @@ export default function App() {
         (matchedOverride?.scientificName ? findLocalSpeciesMatch(matchedOverride.scientificName) : null);
 
       if (localSpecies) {
-        const localResult = applyUserOverrideToResult(
-          buildResultFromLocalSpecies(localSpecies, locale),
+        const localResult = validateAndEnforceSafetyGuard(
+          applyUserOverrideToResult(
+            buildResultFromLocalSpecies(localSpecies, locale),
+            locale,
+            matchedOverride || undefined
+          ).result,
           locale,
-          matchedOverride || undefined
+          {
+            hasUserOverride: Boolean(matchedOverride),
+            overrideSummaryText: locale === 'en' ? matchedOverride?.summaryEn : matchedOverride?.summaryKo,
+            overrideCautionText: locale === 'en' ? matchedOverride?.cautionEn : matchedOverride?.cautionKo,
+          }
         ).result;
         setSearchResult(localResult);
         triggerSafetyHaptic(localResult.status);
@@ -7049,10 +7084,18 @@ export default function App() {
         (matchedOverride?.scientificName ? findUserSpeciesMatch(matchedOverride.scientificName) : null);
 
       if (userSpecies) {
-        const userResult = applyUserOverrideToResult(
-          buildResultFromUserSpecies(userSpecies, locale),
+        const userResult = validateAndEnforceSafetyGuard(
+          applyUserOverrideToResult(
+            buildResultFromUserSpecies(userSpecies, locale),
+            locale,
+            matchedOverride || undefined
+          ).result,
           locale,
-          matchedOverride || undefined
+          {
+            hasUserOverride: Boolean(matchedOverride),
+            overrideSummaryText: locale === 'en' ? matchedOverride?.summaryEn : matchedOverride?.summaryKo,
+            overrideCautionText: locale === 'en' ? matchedOverride?.cautionEn : matchedOverride?.cautionKo,
+          }
         ).result;
         setSearchResult(userResult);
         triggerSafetyHaptic(userResult.status);
@@ -7089,7 +7132,15 @@ export default function App() {
       }
 
       if (matchedOverride) {
-        const overrideResult = buildResultFromUserOverrideOnly(matchedOverride, locale);
+        const overrideResult = validateAndEnforceSafetyGuard(
+          buildResultFromUserOverrideOnly(matchedOverride, locale),
+          locale,
+          {
+            hasUserOverride: true,
+            overrideSummaryText: locale === 'en' ? matchedOverride.summaryEn : matchedOverride.summaryKo,
+            overrideCautionText: locale === 'en' ? matchedOverride.cautionEn : matchedOverride.cautionKo,
+          }
+        ).result;
         setSearchResult(overrideResult);
         triggerSafetyHaptic(overrideResult.status);
         showToast(t(locale, 'userOverrideAppliedBadge'));
