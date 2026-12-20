@@ -9,6 +9,7 @@ import {
   KeyRound,
   Moon,
   PhoneCall,
+  Radio,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
@@ -66,6 +67,7 @@ export interface SlideDrawerProps {
   onExportCsv: () => void;
   onImportFile: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onRunDataIntegrityCheck: () => Promise<{ validCount: number; repairedCount: number }>;
+  onOpenCompanionSafety?: () => void;
   onOpenEmergencyGuide: () => void;
   onOpenSafetyConsent: () => void;
   onClearSearchCache: () => void;
@@ -98,6 +100,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
   onExportCsv,
   onImportFile,
   onRunDataIntegrityCheck,
+  onOpenCompanionSafety,
   onOpenEmergencyGuide,
   onOpenSafetyConsent,
   onClearSearchCache,
@@ -811,6 +814,23 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
           {/* Section 4: Safety & Maintenance */}
           <div className="py-2">
             <div className="px-5 py-2 text-[11px] text-[var(--text-secondary)]">안전 및 초기화</div>
+
+            {onOpenCompanionSafety && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenCompanionSafety();
+                }}
+                className="w-full min-h-[44px] px-5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition"
+              >
+                <span className="flex items-center gap-2 text-[var(--accent)]">
+                  <Radio className="w-4 h-4 shrink-0" />
+                  <span>동행 안전 · 비상 신호</span>
+                </span>
+                <ChevronRight className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0" />
+              </button>
+            )}
 
             <button
               type="button"

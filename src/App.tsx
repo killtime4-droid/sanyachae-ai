@@ -110,6 +110,7 @@ const LazyEncyclopediaTab = lazy(() => import('./components/EncyclopediaTab.tsx'
 const LazySlideDrawer = lazy(() => import('./components/SlideDrawer.tsx'));
 const LazyToxicReferenceTab = lazy(() => import('./components/ToxicReferenceTab.tsx'));
 const LazySafetyStatsTab = lazy(() => import('./components/SafetyStatsTab.tsx'));
+const LazyCompanionSafetyModal = lazy(() => import('./components/CompanionSafetyModal.tsx'));
 const LazySafetyConsentModal = lazy(() => import('./components/SafetyConsentModal.tsx'));
 
 const SAFETY_CONSENT_STORAGE_KEY = 'sanyachae_safety_consent_v1';
@@ -4702,6 +4703,7 @@ export default function App() {
   const [photoErrorIsOffline, setPhotoErrorIsOffline] = useState<boolean>(false);
   const [statusPanelOpen, setStatusPanelOpen] = useState<boolean>(false);
   const [emergencyModalOpen, setEmergencyModalOpen] = useState<boolean>(false);
+  const [companionSafetyOpen, setCompanionSafetyOpen] = useState<boolean>(false);
   const [searchCacheCount, setSearchCacheCount] = useState<number>(() => getSearchCacheCount());
   const [lastBackupAt, setLastBackupAt] = useState<number | null>(() => {
     try {
@@ -6255,6 +6257,7 @@ export default function App() {
               showToast(`데이터 점검 완료: 정상 ${validCount}건 · 보정 ${repairedCount}건`);
               return { validCount, repairedCount };
             }}
+            onOpenCompanionSafety={() => setCompanionSafetyOpen(true)}
             onOpenEmergencyGuide={() => setEmergencyModalOpen(true)}
             onClearSearchCache={handleClearSearchCache}
             onClearOfflineQueue={async () => {
@@ -6267,6 +6270,40 @@ export default function App() {
               }
             }}
             onShowToast={showToast}
+          />
+        </Suspense>
+      )}
+
+      {/* Companion P2P Safety & Offline Emergency Whistle/SOS Modal */}
+      {companionSafetyOpen && (
+        <Suspense fallback={null}>
+          <LazyCompanionSafetyModal
+            isOnline={isOnline}
+            recentResultSummary={(() => {
+              const latest = photoResult || searchResult;
+              if (latest) {
+                const sym =
+                  latest.status === 'EDIBLE'
+                    ? '○ 식용'
+                    : latest.status === 'CAUTION'
+                    ? '△ 주의'
+                    : '✕ 독성';
+                return `${latest.name} (${sym}, ${latest.confidence}%)`;
+              }
+              const firstEnc = encyclopediaList[0];
+              if (firstEnc) {
+                const sym =
+                  firstEnc.status === 'EDIBLE'
+                    ? '○ 식용'
+                    : firstEnc.status === 'CAUTION'
+                    ? '△ 주의'
+                    : '✕ 독성';
+                return `${firstEnc.name} (${sym})`;
+              }
+              return null;
+            })()}
+            onShowToast={showToast}
+            onClose={() => setCompanionSafetyOpen(false)}
           />
         </Suspense>
       )}
