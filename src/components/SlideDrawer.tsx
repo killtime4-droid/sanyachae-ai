@@ -25,6 +25,11 @@ import {
   maskGeminiApiKey,
   setStoredGeminiApiKey,
 } from '../utils/apiKeyStorage.ts';
+import {
+  exportUserSpeciesDbJson,
+  getUserDbStats,
+  type UserDbStats,
+} from '../utils/userSpeciesDb.ts';
 import { AppLocaleSetting, ResolvedLocale, t } from '../i18n.ts';
 
 const ESTIMATED_LOCAL_STORAGE_QUOTA_BYTES = 5 * 1024 * 1024;
@@ -140,6 +145,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
   } | null>(null);
   const [checkingIntegrity, setCheckingIntegrity] = useState<boolean>(false);
   const [updatingApp, setUpdatingApp] = useState<boolean>(false);
+  const [userDbStats, setUserDbStats] = useState<UserDbStats>(() => getUserDbStats());
 
   useEffect(() => {
     if (!open) return;
@@ -175,6 +181,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
   useEffect(() => {
     if (!open) return;
     setStoredApiKey(getStoredGeminiApiKey());
+    setUserDbStats(getUserDbStats());
     setApiKeyEditing(false);
     setApiKeyDraft('');
 
@@ -245,6 +252,31 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
       setIntegrityResult(res);
     } finally {
       setCheckingIntegrity(false);
+    }
+  };
+
+  const handleExportUserDbJson = () => {
+    const latest = getUserDbStats();
+    setUserDbStats(latest);
+    if (latest.speciesCount === 0 && latest.editFeedbackTotal === 0) {
+      onShowToast?.(t(locale, 'drawerExportUserDbEmptyToast'));
+      return;
+    }
+    try {
+      const jsonText = exportUserSpeciesDbJson();
+      const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const dateStr = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `sanyachae-user-db-${dateStr}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      onShowToast?.(t(locale, 'drawerExportUserDbDoneToast'));
+    } catch {
+      onShowToast?.(t(locale, 'drawerExportUserDbEmptyToast'));
     }
   };
 
@@ -681,6 +713,29 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
               </span>
               <ChevronRight className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
             </button>
+
+            {/* Self-Evolving Local DB Status & JSON Export (군림 63차) */}
+            <div className="px-5 py-2.5 border-t border-[var(--border-hairline)] flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-[var(--text-secondary)]" style={{ fontWeight: 500 }}>
+                  {t(locale, 'drawerUserDbTitle')}
+                </span>
+              </div>
+              <p className="text-xs tabular-nums text-[var(--text-primary)]" style={{ fontWeight: 400 }}>
+                {en
+                  ? `Local Species ${userDbStats.speciesCount} · Edit Feedback ${userDbStats.editFeedbackTotal}`
+                  : `누적 로컬 종 ${userDbStats.speciesCount}개 · 수정 피드백 ${userDbStats.editFeedbackTotal}건`}
+              </p>
+              <button
+                type="button"
+                onClick={handleExportUserDbJson}
+                className="w-full py-2 px-3 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-xs text-[var(--text-primary)] flex items-center justify-center gap-1.5 transition"
+                style={{ fontWeight: 500 }}
+              >
+                <Download className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                <span>{t(locale, 'drawerExportUserDbBtn')}</span>
+              </button>
+            </div>
 
             {/* Backup Reminder Interval Setting (14d / 30d / 60d / Off) */}
             {onChangeBackupReminderDays && (

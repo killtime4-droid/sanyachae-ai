@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useRef, useEffect, Suspense, lazy } from 'react';
+import React, { useState, useRef, useEffect, useMemo, Suspense, lazy } from 'react';
 import {
   Camera,
   Upload,
@@ -15,6 +15,7 @@ import {
   Clock,
   Droplets,
   BookOpen,
+  Bookmark,
   ChefHat,
   RefreshCw,
   Info,
@@ -104,6 +105,20 @@ import {
   findLocalToxicCrossMatch,
   type LocalSpeciesEntry,
 } from './data/speciesDb.ts';
+import {
+  saveToUserSpeciesDb,
+  findUserSpeciesMatch,
+  isInUserSpeciesDb,
+  findUserOverrideMatch,
+  findUserOverrideByQuery,
+  saveUserOverride,
+  applyUserOverrideToResult,
+  recordAccuracyFeedback,
+  getAccuracyFeedbackForSpecies,
+  type UserSpeciesEntry,
+  type UserSpeciesOverride,
+  type AccuracyFeedbackRating,
+} from './utils/userSpeciesDb.ts';
 import {
   fetchPublicWikiSummary,
   resolveSpeciesReferencePhoto,
@@ -902,6 +917,112 @@ function buildResultFromLocalSpecies(
     image_url: entry.imageUrl || null,
     image_credit: entry.imageUrl ? 'Wikimedia/Wikipedia' : null,
     wiki_query: en ? entry.wikiQueryEn : entry.wikiQueryKo,
+  };
+}
+
+function buildResultFromUserSpecies(
+  entry: UserSpeciesEntry,
+  locale: ResolvedLocale
+): WildEdibleResult {
+  const en = locale === 'en';
+  const name = en
+    ? (entry.nameEn || '').trim() || entry.scientificName || entry.nameKo || 'Wild Species'
+    : (entry.nameKo || '').trim() || entry.nameEn || entry.scientificName || '야생 종';
+  const summary = en
+    ? (entry.summaryEn || entry.summaryKo || '').trim() || 'User-saved offline field guide entry.'
+    : (entry.summaryKo || entry.summaryEn || '').trim() || '사용자가 오프라인 로컬 DB에 축적한 종 정보입니다.';
+  const distinguish = en
+    ? (entry.distinguishEn || entry.distinguishKo || '').trim()
+    : (entry.distinguishKo || entry.distinguishEn || '').trim();
+  const lookalike = en
+    ? (entry.lookalikeEn || entry.lookalikeKo || '').trim()
+    : (entry.lookalikeKo || entry.lookalikeEn || '').trim();
+  const isToxic = entry.safetyLevel === 'TOXIC';
+
+  return {
+    name,
+    scientific_name: entry.scientificName || '',
+    category: entry.category || (en ? 'User Local DB' : '로컬 축적 DB'),
+    status: entry.safetyLevel,
+    confidence: 100,
+    basis: summary,
+    similar_toxic_name: lookalike || null,
+    similar_toxic_warning: distinguish
+      ? isToxic
+        ? en
+          ? `TOXIC SPECIES — ${distinguish}`
+          : `독성 주의 — ${distinguish}`
+        : distinguish
+      : null,
+    detailed_info: {
+      season: '-',
+      habitat: '-',
+      efficacy: summary,
+      side_effects: distinguish || '-',
+      storage: '-',
+    },
+    preparation: {
+      summary:
+        entry.safetyLevel === 'EDIBLE'
+          ? en
+            ? 'Verify physical traits carefully before preparation.'
+            : '손질 전 실물 특징을 반드시 재확인하세요.'
+          : en
+          ? 'Do not consume. Verify with an expert.'
+          : '섭취하지 마세요. 전문가 확인이 필요합니다.',
+      boiling_time_seconds: 0,
+      soaking_time_minutes: 0,
+      warnings: distinguish || '',
+    },
+    disclaimer: en
+      ? 'Personal offline Local DB entry. Never consume wild plants or mushrooms without 100% expert verification.'
+      : '사용자가 직접 축적한 오프라인 로컬 DB 정보입니다. 100% 확신 및 전문가 확인 없이 절대 섭취하지 마세요.',
+    related_candidates: [],
+    data_source: 'local_db',
+    image_url: entry.imageUrl || null,
+    image_credit: entry.imageCredit || (entry.imageUrl ? 'Wikimedia/Wikipedia' : null),
+  };
+}
+
+function buildResultFromUserOverrideOnly(
+  override: UserSpeciesOverride,
+  locale: ResolvedLocale
+): WildEdibleResult {
+  const en = locale === 'en';
+  const name = en
+    ? override.nameEn || override.nameKo || override.scientificName || 'Custom Entry'
+    : override.nameKo || override.nameEn || override.scientificName || '사용자 수정 항목';
+  const basis = en
+    ? override.summaryEn || override.summaryKo || 'User-edited field note.'
+    : override.summaryKo || override.summaryEn || '사용자가 직접 보정한 현장 정보입니다.';
+  const caution = en ? override.cautionEn || override.cautionKo : override.cautionKo || override.cautionEn;
+
+  return {
+    name,
+    scientific_name: override.scientificName || '',
+    category: en ? 'User Override' : '사용자 보정 DB',
+    status: 'CAUTION',
+    confidence: 100,
+    basis,
+    similar_toxic_warning: caution || null,
+    detailed_info: {
+      season: '-',
+      habitat: '-',
+      efficacy: basis,
+      side_effects: caution || '-',
+      storage: '-',
+    },
+    preparation: {
+      summary: '-',
+      boiling_time_seconds: 0,
+      soaking_time_minutes: 0,
+      warnings: caution || '',
+    },
+    disclaimer: en
+      ? 'User-edited override entry. Always verify wild species with an expert before consumption.'
+      : '사용자가 직접 수정한 우선 반영 항목입니다. 섭취 전 반드시 전문가의 확인을 거치세요.',
+    related_candidates: [],
+    data_source: 'local_db',
   };
 }
 
@@ -1861,7 +1982,126 @@ const ResultCardView: React.FC<ResultCardProps> = ({
     };
   }, [rawResData, locale]);
 
-  const resData = en && translatedResData ? translatedResData : rawResData;
+  const baseResData = en && translatedResData ? translatedResData : rawResData;
+  const [overrideRevision, setOverrideRevision] = useState<number>(0);
+  const activeOverride = useMemo(
+    () => findUserOverrideMatch(baseResData.scientific_name, baseResData.name),
+    [baseResData.scientific_name, baseResData.name, overrideRevision]
+  );
+  const resData = useMemo(
+    () => applyUserOverrideToResult(baseResData, locale, activeOverride).result,
+    [baseResData, locale, activeOverride]
+  );
+
+  // Self-Accumulating Local DB & Accuracy Feedback Loop state
+  const isBuiltInLocalSpecies = useMemo(
+    () =>
+      Boolean(
+        findLocalSpeciesMatch(resData.scientific_name || '') ||
+          findLocalSpeciesMatch(resData.name || '')
+      ),
+    [resData.scientific_name, resData.name]
+  );
+  const [savedInUserLocalDb, setSavedInUserLocalDb] = useState<boolean>(() =>
+    isInUserSpeciesDb(resData.scientific_name, resData.name)
+  );
+  const [feedbackRating, setFeedbackRating] = useState<AccuracyFeedbackRating | null>(() =>
+    getAccuracyFeedbackForSpecies(resData.scientific_name, resData.name)
+  );
+  const [editFormOpen, setEditFormOpen] = useState<boolean>(false);
+  const [editNameKo, setEditNameKo] = useState<string>('');
+  const [editNameEn, setEditNameEn] = useState<string>('');
+  const [editSummaryKo, setEditSummaryKo] = useState<string>('');
+  const [editSummaryEn, setEditSummaryEn] = useState<string>('');
+  const [editCautionKo, setEditCautionKo] = useState<string>('');
+  const [editCautionEn, setEditCautionEn] = useState<string>('');
+
+  useEffect(() => {
+    setSavedInUserLocalDb(isInUserSpeciesDb(resData.scientific_name, resData.name));
+    setFeedbackRating(getAccuracyFeedbackForSpecies(resData.scientific_name, resData.name));
+    setEditFormOpen(false);
+  }, [resData.scientific_name, resData.name]);
+
+  const handleSaveToUserLocalDb = () => {
+    const source: 'public_wiki' | 'wikimedia_commons' | 'ai_scan' | 'user_manual' =
+      resData.data_source === 'public_wiki'
+        ? 'public_wiki'
+        : resData.image_credit?.toLowerCase().includes('commons')
+        ? 'wikimedia_commons'
+        : 'ai_scan';
+    const distinguishText = resData.similar_toxic_warning || resData.preparation?.warnings || '';
+    const res = saveToUserSpeciesDb({
+      scientificName: resData.scientific_name || '',
+      nameKo: en ? activeOverride?.nameKo || resData.name : resData.name,
+      nameEn: en ? resData.name : activeOverride?.nameEn || resData.scientific_name || resData.name,
+      category: resData.category || (en ? 'Wild Plant' : '산야채·버섯'),
+      safetyLevel: resData.status,
+      summaryKo: en ? activeOverride?.summaryKo || '' : resData.basis || '',
+      summaryEn: en ? resData.basis || '' : activeOverride?.summaryEn || '',
+      distinguishKo: en ? activeOverride?.cautionKo || '' : distinguishText,
+      distinguishEn: en ? distinguishText : activeOverride?.cautionEn || '',
+      lookalikeKo: en ? '' : resData.similar_toxic_name || '',
+      lookalikeEn: en ? resData.similar_toxic_name || '' : '',
+      imageUrl: resData.image_url || null,
+      imageCredit: resData.image_credit || null,
+      source,
+    });
+    if (res.saved) {
+      setSavedInUserLocalDb(true);
+      onShowToast?.(t(locale, 'toastSavedToLocalDb'));
+    }
+  };
+
+  const handleOpenInlineEditForm = () => {
+    setEditNameKo(activeOverride?.nameKo || (!en ? resData.name : ''));
+    setEditNameEn(activeOverride?.nameEn || (en ? resData.name : ''));
+    setEditSummaryKo(activeOverride?.summaryKo || (!en ? resData.basis || '' : ''));
+    setEditSummaryEn(activeOverride?.summaryEn || (en ? resData.basis || '' : ''));
+    setEditCautionKo(
+      activeOverride?.cautionKo || (!en ? resData.similar_toxic_warning || resData.preparation?.warnings || '' : '')
+    );
+    setEditCautionEn(
+      activeOverride?.cautionEn || (en ? resData.similar_toxic_warning || resData.preparation?.warnings || '' : '')
+    );
+    setEditFormOpen((prev) => !prev);
+  };
+
+  const handleSelectAccuracyFeedback = (rating: AccuracyFeedbackRating) => {
+    if (rating === 'edited') {
+      handleOpenInlineEditForm();
+      return;
+    }
+    recordAccuracyFeedback({
+      scientificName: resData.scientific_name,
+      name: resData.name,
+      rating,
+    });
+    setFeedbackRating(rating);
+    setEditFormOpen(false);
+    onShowToast?.(t(locale, 'feedbackRecordedToast'));
+  };
+
+  const handleSaveUserOverrideForm = () => {
+    saveUserOverride({
+      scientificName: resData.scientific_name,
+      originalName: baseResData.name,
+      nameKo: editNameKo,
+      nameEn: editNameEn,
+      summaryKo: editSummaryKo,
+      summaryEn: editSummaryEn,
+      cautionKo: editCautionKo,
+      cautionEn: editCautionEn,
+    });
+    recordAccuracyFeedback({
+      scientificName: resData.scientific_name,
+      name: editNameKo || editNameEn || resData.name,
+      rating: 'edited',
+    });
+    setFeedbackRating('edited');
+    setEditFormOpen(false);
+    setOverrideRevision((r) => r + 1);
+    onShowToast?.(t(locale, 'feedbackOverrideSavedToast'));
+  };
   const [openSections, setOpenSections] = useState<SectionOpenState>(DEFAULT_SECTION_STATE);
   
   // Home ingredients interactive recipe state
@@ -5375,6 +5615,173 @@ const ResultCardView: React.FC<ResultCardProps> = ({
         </button>
       )}
 
+      {/* Self-Accumulating Local DB Save CTA (shown when species is not in built-in speciesDb.ts) */}
+      {!isBuiltInLocalSpecies && (
+        <div className="pt-2 border-t border-[var(--border-hairline)] flex items-center justify-between gap-2">
+          <span className="text-[11px] text-[var(--text-secondary)] truncate" style={{ fontWeight: 400 }}>
+            {resData.scientific_name || resData.name}
+          </span>
+          <button
+            type="button"
+            onClick={handleSaveToUserLocalDb}
+            className={`px-3 py-1.5 rounded-md border text-xs inline-flex items-center gap-1.5 shrink-0 transition ${
+              savedInUserLocalDb
+                ? 'border-[var(--accent)] text-[var(--accent)] bg-[var(--bg-inset)]'
+                : 'border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-[var(--text-primary)]'
+            }`}
+            style={{ fontWeight: 500 }}
+          >
+            {savedInUserLocalDb ? (
+              <Check className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <Bookmark className="w-3.5 h-3.5 shrink-0" />
+            )}
+            <span>
+              {savedInUserLocalDb ? t(locale, 'savedToLocalDbBtn') : t(locale, 'saveToLocalDbBtn')}
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* Accuracy Feedback & Inline Override Loop */}
+      <div className="pt-3 border-t border-[var(--border-hairline)] flex flex-col gap-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
+            {t(locale, 'feedbackSectionTitle')}
+          </span>
+          {activeOverride && (
+            <span className="text-[11px] text-[var(--accent)]" style={{ fontWeight: 500 }}>
+              {t(locale, 'userOverrideAppliedBadge')}
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-3 gap-1.5">
+          {(
+            [
+              { id: 'accurate', label: t(locale, 'feedbackAccurate') },
+              { id: 'needs_info', label: t(locale, 'feedbackNeedsInfo') },
+              { id: 'edited', label: t(locale, 'feedbackEdit') },
+            ] as const
+          ).map((opt) => {
+            const isActive =
+              (opt.id === 'edited' && (editFormOpen || feedbackRating === 'edited')) ||
+              feedbackRating === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => handleSelectAccuracyFeedback(opt.id)}
+                className={`py-2 px-2 rounded-md border text-[11px] text-center transition truncate ${
+                  isActive
+                    ? 'border-[var(--accent)] text-[var(--accent)] bg-[var(--bg-inset)]'
+                    : 'border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+                style={{ fontWeight: isActive ? 500 : 400 }}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {editFormOpen && (
+          <div className="p-3 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] flex flex-col gap-2.5">
+            <p className="text-[11px] text-[var(--text-secondary)]" style={{ fontWeight: 500 }}>
+              {t(locale, 'feedbackEditTitle')}
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <label className="flex flex-col gap-1">
+                <span className="text-[11px] text-[var(--text-secondary)]">
+                  {t(locale, 'feedbackNameKoLabel')}
+                </span>
+                <input
+                  type="text"
+                  value={editNameKo}
+                  onChange={(e) => setEditNameKo(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-[11px] text-[var(--text-secondary)]">
+                  {t(locale, 'feedbackNameEnLabel')}
+                </span>
+                <input
+                  type="text"
+                  value={editNameEn}
+                  onChange={(e) => setEditNameEn(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+                />
+              </label>
+            </div>
+            <label className="flex flex-col gap-1">
+              <span className="text-[11px] text-[var(--text-secondary)]">
+                {t(locale, 'feedbackSummaryKoLabel')}
+              </span>
+              <textarea
+                rows={2}
+                value={editSummaryKo}
+                onChange={(e) => setEditSummaryKo(e.target.value)}
+                className="px-2.5 py-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)] resize-none"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-[11px] text-[var(--text-secondary)]">
+                {t(locale, 'feedbackSummaryEnLabel')}
+              </span>
+              <textarea
+                rows={2}
+                value={editSummaryEn}
+                onChange={(e) => setEditSummaryEn(e.target.value)}
+                className="px-2.5 py-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)] resize-none"
+              />
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <label className="flex flex-col gap-1">
+                <span className="text-[11px] text-[var(--text-secondary)]">
+                  {t(locale, 'feedbackCautionKoLabel')}
+                </span>
+                <input
+                  type="text"
+                  value={editCautionKo}
+                  onChange={(e) => setEditCautionKo(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-[11px] text-[var(--text-secondary)]">
+                  {t(locale, 'feedbackCautionEnLabel')}
+                </span>
+                <input
+                  type="text"
+                  value={editCautionEn}
+                  onChange={(e) => setEditCautionEn(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+                />
+              </label>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setEditFormOpen(false)}
+                className="px-3 py-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition"
+              >
+                {t(locale, 'feedbackCancelBtn')}
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveUserOverrideForm}
+                className="px-3 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white btn-accent-solid text-xs transition"
+                style={{ fontWeight: 500 }}
+              >
+                {t(locale, 'feedbackSaveBtn')}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* 1-Step Safety Confirmation Gate for TOXIC / CAUTION / Deferred Saves */}
       {saveGateOpen && onSaveToEncyclopedia && (
         <div
@@ -6173,7 +6580,7 @@ export default function App() {
         data.similar_toxic_warning,
         data.companion_toxic_warning,
       ]);
-      const enrichedData: WildEdibleResult = {
+      const rawEnrichedData: WildEdibleResult = {
         ...data,
         data_source: 'ai_scan',
         ...(localSpeciesMatch
@@ -6209,6 +6616,7 @@ export default function App() {
             }
           : {}),
       };
+      const enrichedData = applyUserOverrideToResult(rawEnrichedData, locale).result;
       setTodayPhotoCount(incrementTodayPhotoIdentifyCount());
       setPhotoResult(enrichedData);
       pushRecentPhotoCheck(enrichedData);
@@ -6582,12 +6990,21 @@ export default function App() {
     const isOfflineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
 
     // ------------------------------------------------------------
-    // STAGE 1: Built-in Local Species DB (Instant, 0 API calls, 100% Offline-ready)
+    // PRIORITY 1: User Override -> PRIORITY 2: Built-in Local DB + User Local DB
+    // (Instant, 0 API calls, 100% Offline-ready)
     // ------------------------------------------------------------
     if (!options?.forceAi) {
-      const localSpecies = findLocalSpeciesMatch(trimmedQuery);
+      const matchedOverride = findUserOverrideByQuery(trimmedQuery);
+      const localSpecies =
+        findLocalSpeciesMatch(trimmedQuery) ||
+        (matchedOverride?.scientificName ? findLocalSpeciesMatch(matchedOverride.scientificName) : null);
+
       if (localSpecies) {
-        const localResult = buildResultFromLocalSpecies(localSpecies, locale);
+        const localResult = applyUserOverrideToResult(
+          buildResultFromLocalSpecies(localSpecies, locale),
+          locale,
+          matchedOverride || undefined
+        ).result;
         setSearchResult(localResult);
         triggerSafetyHaptic(localResult.status);
         showToast(t(locale, 'toastLocalDbHit'));
@@ -6624,6 +7041,58 @@ export default function App() {
               // Silent fallback to 3-color SVG placeholder
             });
         }
+        return;
+      }
+
+      const userSpecies =
+        findUserSpeciesMatch(trimmedQuery) ||
+        (matchedOverride?.scientificName ? findUserSpeciesMatch(matchedOverride.scientificName) : null);
+
+      if (userSpecies) {
+        const userResult = applyUserOverrideToResult(
+          buildResultFromUserSpecies(userSpecies, locale),
+          locale,
+          matchedOverride || undefined
+        ).result;
+        setSearchResult(userResult);
+        triggerSafetyHaptic(userResult.status);
+        showToast(t(locale, 'toastUserLocalDbHit'));
+
+        if (!isOfflineNow && !userResult.image_url) {
+          resolveSpeciesReferencePhoto({
+            scientificName: userSpecies.scientificName || undefined,
+            commonName: locale === 'en' ? userSpecies.nameEn : userSpecies.nameKo,
+            locale,
+          })
+            .then((resolvedPhoto) => {
+              if (resolvedPhoto?.url) {
+                setSearchResult((prev) =>
+                  prev && prev.name === userResult.name
+                    ? {
+                        ...prev,
+                        image_url: resolvedPhoto.url,
+                        image_credit:
+                          resolvedPhoto.creditText ||
+                          (resolvedPhoto.source === 'wikimedia_commons'
+                            ? 'Wikimedia Commons'
+                            : 'Wikimedia/Wikipedia'),
+                      }
+                    : prev
+                );
+              }
+            })
+            .catch(() => {
+              // Silent fallback
+            });
+        }
+        return;
+      }
+
+      if (matchedOverride) {
+        const overrideResult = buildResultFromUserOverrideOnly(matchedOverride, locale);
+        setSearchResult(overrideResult);
+        triggerSafetyHaptic(overrideResult.status);
+        showToast(t(locale, 'userOverrideAppliedBadge'));
         return;
       }
     }
