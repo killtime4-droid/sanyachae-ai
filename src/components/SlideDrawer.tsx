@@ -26,6 +26,12 @@ import {
   setStoredGeminiApiKey,
 } from '../utils/apiKeyStorage.ts';
 import {
+  clearStoredPlantNetApiKey,
+  getStoredPlantNetApiKey,
+  maskPlantNetApiKey,
+  setStoredPlantNetApiKey,
+} from '../utils/plantnetClient.ts';
+import {
   exportUserSpeciesDbJson,
   getUserDbStats,
   type UserDbStats,
@@ -141,6 +147,9 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
   const [storedApiKey, setStoredApiKey] = useState<string>(() => getStoredGeminiApiKey());
   const [apiKeyEditing, setApiKeyEditing] = useState<boolean>(false);
   const [apiKeyDraft, setApiKeyDraft] = useState<string>('');
+  const [storedPlantNetKey, setStoredPlantNetKey] = useState<string>(() => getStoredPlantNetApiKey());
+  const [plantNetEditing, setPlantNetEditing] = useState<boolean>(false);
+  const [plantNetDraft, setPlantNetDraft] = useState<string>('');
   const [swCacheStatus, setSwCacheStatus] = useState<'ready' | 'unregistered'>('unregistered');
   const [selfCheckOpen, setSelfCheckOpen] = useState<boolean>(false);
   const [logsOpen, setLogsOpen] = useState<boolean>(false);
@@ -190,10 +199,13 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
   useEffect(() => {
     if (!open) return;
     setStoredApiKey(getStoredGeminiApiKey());
+    setStoredPlantNetKey(getStoredPlantNetApiKey());
     setUserDbStats(getUserDbStats());
     setConstellationStatus(getConstellationStatus());
     setApiKeyEditing(false);
     setApiKeyDraft('');
+    setPlantNetEditing(false);
+    setPlantNetDraft('');
 
     let swCancelled = false;
     if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
@@ -651,6 +663,102 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                   >
                     {t(locale, 'cancelBtn')}
                   </button>
+                </div>
+              )}
+            </div>
+
+            {/* Pl@ntNet API Key (Optional · Free 500/day, Local-only) */}
+            <div className="px-5 py-2.5 border-t border-[var(--border-hairline)] flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="text-[var(--text-primary)] flex items-center gap-2">
+                    <KeyRound className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
+                    <span className="truncate">{t(locale, 'drawerPlantNetKeyTitle')}</span>
+                  </span>
+                  <span className="text-[11px] tabular-nums text-[var(--text-secondary)] block pl-6 mt-0.5 truncate">
+                    {storedPlantNetKey
+                      ? `${locale === 'en' ? 'Set' : '설정됨'} (${maskPlantNetApiKey(storedPlantNetKey)})`
+                      : t(locale, 'apiKeyUnset')}
+                  </span>
+                </div>
+                <div className="inline-flex items-center gap-2.5 text-xs shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPlantNetDraft('');
+                      setPlantNetEditing((prev) => !prev);
+                    }}
+                    className="text-[var(--accent)] hover:opacity-80 transition py-1"
+                  >
+                    {storedPlantNetKey ? t(locale, 'apiKeyChange') : t(locale, 'apiKeyRegister')}
+                  </button>
+                  {storedPlantNetKey && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearStoredPlantNetApiKey();
+                        setStoredPlantNetKey('');
+                        setPlantNetEditing(false);
+                        setPlantNetDraft('');
+                        onShowToast?.(t(locale, 'drawerPlantNetKeyDeletedToast'));
+                      }}
+                      className="text-[var(--safe-toxic)] hover:opacity-80 transition py-1"
+                    >
+                      {t(locale, 'apiKeyDelete')}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {plantNetEditing && (
+                <div className="pl-6 flex flex-col gap-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="password"
+                      value={plantNetDraft}
+                      onChange={(e) => setPlantNetDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && plantNetDraft.trim()) {
+                          setStoredPlantNetApiKey(plantNetDraft);
+                          setStoredPlantNetKey(plantNetDraft.trim());
+                          setPlantNetDraft('');
+                          setPlantNetEditing(false);
+                          onShowToast?.(t(locale, 'drawerPlantNetKeySavedToast'));
+                        }
+                      }}
+                      placeholder={t(locale, 'drawerPlantNetKeyPlaceholder')}
+                      autoComplete="off"
+                      className="flex-1 min-w-0 bg-[var(--bg-inset)] border border-[var(--border-hairline)] rounded-md px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent)]"
+                    />
+                    <button
+                      type="button"
+                      disabled={!plantNetDraft.trim()}
+                      onClick={() => {
+                        if (!plantNetDraft.trim()) return;
+                        setStoredPlantNetApiKey(plantNetDraft);
+                        setStoredPlantNetKey(plantNetDraft.trim());
+                        setPlantNetDraft('');
+                        setPlantNetEditing(false);
+                        onShowToast?.(t(locale, 'drawerPlantNetKeySavedToast'));
+                      }}
+                      className="px-2.5 py-1.5 rounded-md bg-[var(--accent)] text-white btn-accent-solid text-[11px] disabled:opacity-40 shrink-0 transition"
+                    >
+                      {t(locale, 'saveBtn')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPlantNetEditing(false);
+                        setPlantNetDraft('');
+                      }}
+                      className="px-2 py-1.5 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0 transition"
+                    >
+                      {t(locale, 'cancelBtn')}
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-[var(--text-secondary)] leading-snug">
+                    {t(locale, 'drawerPlantNetKeyHint')}
+                  </p>
                 </div>
               )}
             </div>
@@ -1185,8 +1293,8 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
             <div className="flex items-center justify-between gap-2">
               <span className="text-[var(--text-primary)] truncate">
                 {en
-                  ? 'Sanyachae AI · Field Guide v5.2 (Constellation 2)'
-                  : '산야채-ai · Field Guide v5.2 (성좌 2차)'}
+                  ? 'Sanyachae AI · Field Guide v5.3 (Constellation 3)'
+                  : '산야채-ai · Field Guide v5.3 (성좌 3차)'}
               </span>
               <button
                 type="button"

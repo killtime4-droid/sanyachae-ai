@@ -129,6 +129,11 @@ import {
   type GbifTaxonomyMatch,
   type GbifVerificationState,
 } from './utils/gbifClient.ts';
+import { identifyWithPlantNet } from './utils/plantnetClient.ts';
+import {
+  evaluateDualCrossCheck,
+  type CrossCheckSummary,
+} from './utils/crossCheck.ts';
 import {
   fetchPublicWikiSummary,
   resolveSpeciesReferencePhoto,
@@ -836,6 +841,7 @@ interface WildEdibleResult {
   image_credit?: string | null;
   wiki_query?: string | null;
   wiki_page_url?: string | null;
+  cross_check?: CrossCheckSummary | null;
 }
 
 function buildResultFromLocalSpecies(
@@ -3023,6 +3029,71 @@ const ResultCardView: React.FC<ResultCardProps> = ({
 
   return (
     <div className="flex flex-col gap-4 animate-fadeIn">
+      {/* Constellation Phase 3: Pl@ntNet + Gemini Dual Cross-Check Banner */}
+      {resData.cross_check && resData.cross_check.status === 'mismatch' && (
+        <div
+          className="border-y border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3.5 py-3 flex flex-col gap-2"
+          role="alert"
+        >
+          <div className="flex items-start gap-2">
+            <ShieldAlert className="w-4 h-4 text-[var(--safe-toxic)] shrink-0 mt-0.5" />
+            <div className="min-w-0 flex-1">
+              <p className="text-xs text-[var(--safe-toxic)] leading-snug" style={{ fontWeight: 500 }}>
+                {t(locale, 'crossCheckMismatchTitle')}
+              </p>
+              <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 leading-relaxed" style={{ fontWeight: 400 }}>
+                {t(locale, 'crossCheckMismatchSub')}
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 divide-x divide-[var(--border-hairline)] border border-[var(--border-hairline)] rounded-md bg-[var(--bg-canvas)] text-[11px]">
+            <div className="px-2.5 py-2 min-w-0">
+              <p className="text-[10px] text-[var(--text-secondary)]" style={{ fontWeight: 500 }}>
+                {t(locale, 'crossCheckGeminiLabel')}
+              </p>
+              <p className="italic text-[var(--text-primary)] truncate mt-0.5" style={{ fontWeight: 500 }}>
+                {resData.cross_check.geminiScientificName || '-'}
+              </p>
+              <p className="text-[10px] tabular-nums text-[var(--text-secondary)] mt-0.5">
+                {resData.cross_check.geminiConfidence}%
+              </p>
+            </div>
+            <div className="px-2.5 py-2 min-w-0">
+              <p className="text-[10px] text-[var(--text-secondary)]" style={{ fontWeight: 500 }}>
+                {t(locale, 'crossCheckPlantNetLabel')}
+              </p>
+              <p className="italic text-[var(--text-primary)] truncate mt-0.5" style={{ fontWeight: 500 }}>
+                {resData.cross_check.plantnetScientificName || '-'}
+              </p>
+              <p className="text-[10px] tabular-nums text-[var(--text-secondary)] mt-0.5">
+                {resData.cross_check.plantnetConfidence ?? 0}%
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {resData.cross_check && resData.cross_check.status === 'matched' && (
+        <div className="border-y border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 flex items-center justify-between gap-2 flex-wrap text-[11px]">
+          <span className="inline-flex items-center gap-1.5 text-[var(--accent)]" style={{ fontWeight: 500 }}>
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+            <span>{t(locale, 'crossCheckMatchedTitle')}</span>
+          </span>
+          <span className="tabular-nums text-[var(--text-secondary)]" style={{ fontWeight: 400 }}>
+            Gemini {resData.cross_check.geminiConfidence}% · Pl@ntNet {resData.cross_check.plantnetConfidence ?? 0}%
+          </span>
+        </div>
+      )}
+
+      {resData.cross_check &&
+        resData.cross_check.status === 'single' &&
+        resData.data_source === 'ai_scan' && (
+          <div className="border-y border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]" style={{ fontWeight: 400 }}>
+            <span>{t(locale, 'crossCheckSingleLabel')}</span>
+            <span className="tabular-nums">{resData.cross_check.geminiConfidence}%</span>
+          </div>
+        )}
+
       {/* Constellation Safety Guard 1-Line Conflict-Blocked Badge */}
       {safetyGuardEnforced && (
         <div
@@ -6663,17 +6734,20 @@ export default function App() {
         mimeType: s.mimeType,
       }));
 
-      const data = await identifyImages<WildEdibleResult>(imagesPayload, {
-        habitatTags: selectedHabitatTags,
-        sizeScale: selectedSizeScale !== '크기 미지정' ? selectedSizeScale : undefined,
-        growthStage: selectedGrowthStage || undefined,
-        sensoryNotes: {
-          scent: sensoryScent || undefined,
-          sap: sensorySap || undefined,
-          texture: sensoryTexture || undefined,
-        },
-        conservativeMode: isConservative,
-      });
+      const [data, plantnetResult] = await Promise.all([
+        identifyImages<WildEdibleResult>(imagesPayload, {
+          habitatTags: selectedHabitatTags,
+          sizeScale: selectedSizeScale !== '크기 미지정' ? selectedSizeScale : undefined,
+          growthStage: selectedGrowthStage || undefined,
+          sensoryNotes: {
+            scent: sensoryScent || undefined,
+            sap: sensorySap || undefined,
+            texture: sensoryTexture || undefined,
+          },
+          conservativeMode: isConservative,
+        }),
+        identifyWithPlantNet(imagesPayload).catch(() => null),
+      ]);
       const modeLabel =
         CAPTURE_GUIDE_MODES.find((m) => m.id === captureGuideMode)?.label || '산나물';
       const localSpeciesMatch =
@@ -6686,8 +6760,17 @@ export default function App() {
         data.similar_toxic_warning,
         data.companion_toxic_warning,
       ]);
+      const crossCheck = evaluateDualCrossCheck({
+        geminiScientificName: data.scientific_name || localSpeciesMatch?.scientificName || '',
+        geminiConfidence: data.confidence,
+        plantnetResult,
+      });
+      const isCrossMismatch = crossCheck.status === 'mismatch';
       const rawEnrichedData: WildEdibleResult = {
         ...data,
+        status: isCrossMismatch && data.status === 'EDIBLE' ? 'CAUTION' : data.status,
+        ...(isCrossMismatch ? { recipe: undefined, prep_tip: null } : {}),
+        cross_check: crossCheck,
         data_source: 'ai_scan',
         ...(localSpeciesMatch
           ? {

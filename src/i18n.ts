@@ -332,6 +332,19 @@ const KO_DICT = {
   gbifSynonymLabel: '이명',
   gbifUnverifiedLabel: '미확인',
   gbifOfflineLabel: '오프라인',
+
+  // Constellation Phase 3: Pl@ntNet + Gemini Dual Cross-Check (성좌 3차)
+  crossCheckMismatchTitle: '판별 불일치 — 채취 금지 / 전문가 확인 필요',
+  crossCheckMismatchSub: '두 AI 모델이 서로 다른 학명을 지목했습니다. 절대 섭취하지 말고 실물을 전문가와 재확인하세요.',
+  crossCheckMatchedTitle: '이중 교차 판별 일치 (Gemini · Pl@ntNet)',
+  crossCheckSingleLabel: '단일 모델 판별 (Gemini)',
+  crossCheckGeminiLabel: 'Gemini 제안',
+  crossCheckPlantNetLabel: 'Pl@ntNet 제안',
+  drawerPlantNetKeyTitle: 'Pl@ntNet API 키 (선택 · 하루 500건 무료)',
+  drawerPlantNetKeyPlaceholder: 'Pl@ntNet API 키 입력',
+  drawerPlantNetKeySavedToast: 'Pl@ntNet API 키가 로컬 기기에 저장되었습니다.',
+  drawerPlantNetKeyDeletedToast: '저장된 Pl@ntNet API 키를 삭제했습니다.',
+  drawerPlantNetKeyHint: '입력 시 사진 판별에서 Gemini와 Pl@ntNet을 동시에 교차 검증합니다.',
 } as const;
 
 export type I18nKey = keyof typeof KO_DICT;
@@ -623,6 +636,19 @@ const EN_DICT: Record<I18nKey, string> = {
   gbifSynonymLabel: 'Synonym',
   gbifUnverifiedLabel: 'Unverified',
   gbifOfflineLabel: 'Offline',
+
+  // Constellation Phase 3: Pl@ntNet + Gemini Dual Cross-Check (성좌 3차)
+  crossCheckMismatchTitle: 'Model Mismatch — Do Not Harvest / Expert Check Required',
+  crossCheckMismatchSub: 'Gemini and Pl@ntNet proposed different scientific names. Do not consume without expert verification.',
+  crossCheckMatchedTitle: 'Dual Cross-Check Matched (Gemini · Pl@ntNet)',
+  crossCheckSingleLabel: 'Single-Model Scan (Gemini)',
+  crossCheckGeminiLabel: 'Gemini Proposal',
+  crossCheckPlantNetLabel: 'Pl@ntNet Proposal',
+  drawerPlantNetKeyTitle: 'Pl@ntNet API Key (Optional · 500/day free)',
+  drawerPlantNetKeyPlaceholder: 'Enter Pl@ntNet API key',
+  drawerPlantNetKeySavedToast: 'Pl@ntNet API key saved locally on this device.',
+  drawerPlantNetKeyDeletedToast: 'Saved Pl@ntNet API key removed.',
+  drawerPlantNetKeyHint: 'When set, photo scans cross-check Gemini and Pl@ntNet simultaneously.',
 };
 
 export function t(locale: ResolvedLocale, key: I18nKey): string {
