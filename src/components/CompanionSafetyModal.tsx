@@ -1,6 +1,7 @@
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import {
   Bell,
+  ChevronRight,
   ExternalLink,
   MapPin,
   Mic,
@@ -119,6 +120,7 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
     const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
     const [locatingGps, setLocatingGps] = useState<boolean>(false);
     const [gpsNotice, setGpsNotice] = useState<string | null>(null);
+    const [emergencyStepsOpen, setEmergencyStepsOpen] = useState<boolean>(false);
 
     const peerRef = useRef<Peer | null>(null);
     const connsRef = useRef<DataConnection[]>([]);
@@ -613,47 +615,52 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
       }
       setLocatingGps(true);
       setGpsNotice(null);
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          const lat = pos.coords.latitude.toFixed(5);
-          const lng = pos.coords.longitude.toFixed(5);
-          const accuracyM =
-            typeof pos.coords.accuracy === 'number' &&
-            Number.isFinite(pos.coords.accuracy) &&
-            pos.coords.accuracy > 0
-              ? Math.max(1, Math.round(pos.coords.accuracy))
-              : undefined;
-          const sender = nickname.trim().slice(0, 12) || '산행자';
-          const now = Date.now();
-          const packet: ChannelPacket = {
-            type: 'location',
-            sender,
-            lat,
-            lng,
-            accuracyM,
-            timestamp: now,
-          };
-          broadcastPacket(packet);
-          appendMessage({
-            sender: `${sender} (나)`,
-            text: `현재 위치 공유 (${lat}, ${lng}${accuracyM ? ` ±${accuracyM}m` : ''})`,
-            time: formatClockTime(now),
-            kind: 'location',
-            coords: { lat, lng, accuracyM },
-          });
-          setLocatingGps(false);
-          onShowToast?.('현재 좌표와 정확도를 동행 채널에 전송했습니다.');
-        },
-        () => {
-          setGpsNotice('위치 권한이 거부되었거나 현재 좌표를 가져오지 못했습니다.');
-          setLocatingGps(false);
-        },
-        {
-          enableHighAccuracy: true,
-          timeout: 8000,
-          maximumAge: 30000,
-        }
-      );
+      try {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const lat = pos.coords.latitude.toFixed(5);
+            const lng = pos.coords.longitude.toFixed(5);
+            const accuracyM =
+              typeof pos.coords.accuracy === 'number' &&
+              Number.isFinite(pos.coords.accuracy) &&
+              pos.coords.accuracy > 0
+                ? Math.max(1, Math.round(pos.coords.accuracy))
+                : undefined;
+            const sender = nickname.trim().slice(0, 12) || '산행자';
+            const now = Date.now();
+            const packet: ChannelPacket = {
+              type: 'location',
+              sender,
+              lat,
+              lng,
+              accuracyM,
+              timestamp: now,
+            };
+            broadcastPacket(packet);
+            appendMessage({
+              sender: `${sender} (나)`,
+              text: `현재 위치 공유 (${lat}, ${lng}${accuracyM ? ` ±${accuracyM}m` : ''})`,
+              time: formatClockTime(now),
+              kind: 'location',
+              coords: { lat, lng, accuracyM },
+            });
+            setLocatingGps(false);
+            onShowToast?.('현재 좌표와 정확도를 동행 채널에 전송했습니다.');
+          },
+          () => {
+            setGpsNotice('위치 권한이 거부되었거나 현재 좌표를 가져오지 못했습니다.');
+            setLocatingGps(false);
+          },
+          {
+            enableHighAccuracy: true,
+            timeout: 8000,
+            maximumAge: 30000,
+          }
+        );
+      } catch {
+        setGpsNotice('이 환경에서는 위치(GPS) 권한을 요청할 수 없습니다.');
+        setLocatingGps(false);
+      }
     };
 
     const handleSendPing = () => {
@@ -1216,6 +1223,35 @@ const CompanionSafetyModal = React.forwardRef<CompanionChannelHandle, CompanionS
                         </div>
                       </>
                     )}
+                  </div>
+                )}
+              </div>
+
+              {/* Collapsible Offline Emergency 3-Step Guide (Default: Collapsed) */}
+              <div className="border-t border-[var(--border-hairline)] shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setEmergencyStepsOpen((prev) => !prev)}
+                  aria-expanded={emergencyStepsOpen}
+                  className="w-full min-h-[44px] px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition"
+                >
+                  <span className="text-xs text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
+                    비상 대응 3단계
+                  </span>
+                  <span className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] shrink-0">
+                    <span>오프라인 3원칙</span>
+                    <ChevronRight
+                      className={`w-3.5 h-3.5 transition-transform ${
+                        emergencyStepsOpen ? 'rotate-90' : ''
+                      }`}
+                    />
+                  </span>
+                </button>
+                {emergencyStepsOpen && (
+                  <div className="px-4 pb-3.5 pt-2 border-t border-[var(--border-hairline)] bg-[var(--bg-inset)] flex flex-col gap-1.5 text-[11px] text-[var(--text-secondary)] leading-relaxed animate-fadeIn">
+                    <p>1. 길 잃음·부상: 이동을 멈추고 보온을 유지하며 SOS 호각/점멸로 위치 알리기</p>
+                    <p>2. 독초·독버섯 오식 의심: 무리하게 구토를 유도하지 말고 즉시 119 연락 및 의료기관 이동</p>
+                    <p>3. 판별 자료 지참: 남은 식물체 또는 [내 도감]/[카드 뷰] 사진을 의료진에게 제시</p>
                   </div>
                 )}
               </div>

@@ -61,6 +61,8 @@ export interface SlideDrawerProps {
   pendingQueueCount: number;
   totalQueueCount: number;
   todayPhotoCount: number;
+  companionChannelConnected?: boolean;
+  companionPeerCount?: number;
   onOpenQueueTab: () => void;
   onExport: () => void;
   onExportLight: () => void;
@@ -94,6 +96,8 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
   pendingQueueCount,
   totalQueueCount,
   todayPhotoCount,
+  companionChannelConnected = false,
+  companionPeerCount = 0,
   onOpenQueueTab,
   onExport,
   onExportLight,
@@ -903,21 +907,31 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
         </div>
 
         {/* Drawer Footer — uniform px-5 */}
-        <div className="px-5 py-3.5 border-t border-[var(--border-hairline)] text-[11px] text-[var(--text-secondary)] flex flex-col gap-1.5 shrink-0 safe-area-bottom">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[var(--text-primary)] truncate">산야채 AI · Field Guide v4.5</span>
-            <button
-              type="button"
-              disabled={updatingApp}
-              onClick={handleCheckLatestVersion}
-              className="text-[11px] text-[var(--accent)] hover:opacity-80 disabled:opacity-40 transition shrink-0"
-            >
-              {updatingApp ? '갱신 중...' : '최신 버전 확인'}
-            </button>
+        <div className="border-t border-[var(--border-hairline)] text-[11px] text-[var(--text-secondary)] flex flex-col shrink-0 safe-area-bottom">
+          {/* Core Status Summary Line (1px hairline) */}
+          <div className="px-5 py-2.5 border-b border-[var(--border-hairline)] text-[10.5px] tabular-nums text-[var(--text-secondary)] leading-relaxed">
+            내 도감 {encyclopediaCount}건 / 대조 DB {OFFLINE_TOXIC_REFERENCE_PAIRS.length}종 / 캐시{' '}
+            {swCacheStatus === 'ready' ? '준비됨' : '미등록'} / 동행{' '}
+            {companionChannelConnected ? `연결(${companionPeerCount + 1}명)` : '대기'}
           </div>
-          <div className="flex items-center justify-between gap-2">
-            <span className="tabular-nums">내장 독초 {OFFLINE_TOXIC_REFERENCE_PAIRS.length}종</span>
-            <span className="tabular-nums truncate">최근 백업 {lastBackupLabel}</span>
+          <div className="px-5 py-3 flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[var(--text-primary)] truncate">
+                산야채-ai · Field Guide v4.0 (군림 50차)
+              </span>
+              <button
+                type="button"
+                disabled={updatingApp}
+                onClick={handleCheckLatestVersion}
+                className="text-[11px] text-[var(--accent)] hover:opacity-80 disabled:opacity-40 transition shrink-0"
+              >
+                {updatingApp ? '갱신 중...' : '최신 버전 확인'}
+              </button>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span>최근 백업</span>
+              <span className="tabular-nums truncate">{lastBackupLabel}</span>
+            </div>
           </div>
         </div>
       </aside>

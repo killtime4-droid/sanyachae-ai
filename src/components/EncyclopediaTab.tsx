@@ -230,23 +230,28 @@ const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({
     }
 
     setLocatingItemId(itemId);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const lat = pos.coords.latitude.toFixed(4);
-        const lng = pos.coords.longitude.toFixed(4);
-        appendLine(`[${dateStr} | ${lat}, ${lng}]`);
-        setLocatingItemId(null);
-      },
-      () => {
-        appendLine(`[${dateStr}]`);
-        setLocatingItemId(null);
-      },
-      {
-        enableHighAccuracy: true,
-        timeout: 5000,
-        maximumAge: 60000,
-      }
-    );
+    try {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lat = pos.coords.latitude.toFixed(4);
+          const lng = pos.coords.longitude.toFixed(4);
+          appendLine(`[${dateStr} | ${lat}, ${lng}]`);
+          setLocatingItemId(null);
+        },
+        () => {
+          appendLine(`[${dateStr}]`);
+          setLocatingItemId(null);
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 5000,
+          maximumAge: 60000,
+        }
+      );
+    } catch {
+      appendLine(`[${dateStr}]`);
+      setLocatingItemId(null);
+    }
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {

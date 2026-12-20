@@ -4751,6 +4751,7 @@ export default function App() {
   const [emergencyModalOpen, setEmergencyModalOpen] = useState<boolean>(false);
   const [companionSafetyOpen, setCompanionSafetyOpen] = useState<boolean>(false);
   const [companionChannelConnected, setCompanionChannelConnected] = useState<boolean>(false);
+  const [companionPeerCount, setCompanionPeerCount] = useState<number>(0);
   const companionChannelRef = useRef<CompanionChannelHandle | null>(null);
 
   const handleSendResultToCompanionChannel = (summary: string): boolean => {
@@ -6152,6 +6153,8 @@ export default function App() {
             pendingQueueCount={offlineQueue.filter((i) => !i.analyzed).length}
             totalQueueCount={offlineQueue.length}
             todayPhotoCount={todayPhotoCount}
+            companionChannelConnected={companionChannelConnected}
+            companionPeerCount={companionPeerCount}
             fontScale={fontScale}
             onChangeFontScale={setFontScale}
             lowPowerMode={lowPowerMode}
@@ -6337,7 +6340,10 @@ export default function App() {
             ref={companionChannelRef}
             open={companionSafetyOpen}
             isOnline={isOnline}
-            onConnectionStateChange={(connected) => setCompanionChannelConnected(connected)}
+            onConnectionStateChange={(connected, peerCount) => {
+              setCompanionChannelConnected(connected);
+              setCompanionPeerCount(peerCount);
+            }}
             recentResultSummary={(() => {
               const latest = photoResult || searchResult;
               if (latest) {
