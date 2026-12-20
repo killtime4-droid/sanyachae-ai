@@ -151,6 +151,11 @@ const KO_DICT = {
   scanStopBtn: '중지',
   searchRecentTitle: '최근 검색',
   searchPopularTitle: '추천 검색어',
+  searchPageHeading: '산나물·버섯·약초 통합 검색',
+  searchPlaceholder: '예: 곰취 효능, 인삼, 능이버섯',
+  searchLoadingSub: '백과사전 및 식생 데이터 대조 중...',
+  searchOfflineGuideTitle: '주의 독초·독버섯 빠른 대조',
+  searchOfflineGuideSub: '오프라인 내장 · 국내 오식 다발 대표 10종',
 
   // Empty States & Section Headings
   emptyArchiveTitle: '저장된 도감 기록이 없습니다.',
@@ -274,6 +279,11 @@ const EN_DICT: Record<I18nKey, string> = {
   scanStopBtn: 'Stop',
   searchRecentTitle: 'Recent Searches',
   searchPopularTitle: 'Suggested Searches',
+  searchPageHeading: 'Wild Plant, Mushroom & Herb Search',
+  searchPlaceholder: 'e.g., wild greens, ginseng, mushrooms',
+  searchLoadingSub: 'Cross-checking field guide & flora data...',
+  searchOfflineGuideTitle: 'Toxic Look-alikes Quick Guide',
+  searchOfflineGuideSub: 'Offline · 10 Common Misidentified Species',
 
   // Empty States & Section Headings
   emptyArchiveTitle: 'No saved archive records yet.',
@@ -374,4 +384,82 @@ const CAPTURE_LABEL_EN: Record<string, string> = {
 export function translateCaptureLabel(locale: ResolvedLocale, koLabel: string): string {
   if (locale !== 'en') return koLabel;
   return CAPTURE_LABEL_EN[koLabel] || koLabel;
+}
+
+const ENGLISH_MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+] as const;
+
+export function formatMonthlyQuickPicksTitle(locale: ResolvedLocale, month: number): string {
+  if (locale !== 'en') return `${month}월 빠른 탐색`;
+  const monthName = ENGLISH_MONTH_NAMES[(month - 1 + 12) % 12] || `Month ${month}`;
+  return `${monthName} Quick Picks`;
+}
+
+const SEARCH_CHIP_EN: Record<string, string> = {
+  // Popular searches
+  '곰취 효능과 손질법': 'Gomchwi benefits & prep',
+  '참두릅 데치는 시간': 'Aralia shoot blanching time',
+  '능이버섯 특징': 'Sarcodon mushroom traits',
+  '동의나물 독성 구분': 'Marsh marigold toxicity check',
+  '원추리 독성 및 조리법': 'Daylily toxicity & cooking',
+  '인삼 효능과 복용법': 'Ginseng benefits & usage',
+
+  // Monthly quick picks (Jan–Dec)
+  '겨우살이': 'Mistletoe',
+  '상황버섯': 'Phellinus linteus',
+  '영지버섯': 'Reishi mushroom',
+  '독버섯 주의': 'Toxic Mushroom Alert',
+  '더덕': 'Deodeok root',
+  '독미나리 주의': 'Water Hemlock Alert',
+  '냉이': "Shepherd's purse",
+  '달래': 'Wild chive',
+  '복수초 독성': 'Adonis toxicity',
+  '쑥': 'Mugwort',
+  '동의나물 주의': 'Marsh Marigold Alert',
+  '곰취': 'Gomchwi',
+  '참두릅': 'Aralia shoot',
+  '원추리': 'Daylily shoot',
+  '박새 독성': 'False Hellebore toxicity',
+  '산마늘(명이나물)': 'Alpine Leek',
+  '취나물': 'Aster scaber',
+  '고사리': 'Bracken fern',
+  '은방울꽃 주의': 'Lily of the Valley Alert',
+  '다래순': 'Hardy kiwi shoot',
+  '고비': 'Royal fern',
+  '산딸기': 'Wild raspberry',
+  '자리공 독성': 'Pokeweed toxicity',
+  '표고버섯': 'Shiitake mushroom',
+  '노루궁뎅이버섯': "Lion's mane mushroom",
+  '붉은사슴뿔버섯': 'Poison Fire Coral',
+  '싸리버섯': 'Coral mushroom',
+  '꾀꼬리버섯': 'Chanterelle',
+  '도라지': 'Balloon flower root',
+  '독우산광대버섯': 'Destroying Angel',
+  '능이버섯': 'Sarcodon mushroom',
+  '송이버섯': 'Matsutake mushroom',
+  '까치버섯': 'Polyozellus mushroom',
+  '화경솔밭버섯': 'Moon Night Mushroom',
+  '뽕나무버섯': 'Honey mushroom',
+  '산머루': 'Wild grape',
+  '노란다발버섯': 'Sulfur tuft',
+  '느타리버섯': 'Oyster mushroom',
+  '팽이버섯': 'Enoki mushroom',
+  '갈황색미치광이버섯': 'Laughing gym',
+};
+
+export function translateSearchChip(locale: ResolvedLocale, koText: string): string {
+  if (locale !== 'en') return koText;
+  return SEARCH_CHIP_EN[koText] || koText;
 }

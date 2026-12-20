@@ -101,11 +101,13 @@ import { recordSystemEvent } from './utils/systemEventLog.ts';
 import {
   AppLocaleSetting,
   ResolvedLocale,
+  formatMonthlyQuickPicksTitle,
   getInitialLocaleSetting,
   resolveLocale,
   saveLocaleSetting,
   t,
   translateCaptureLabel,
+  translateSearchChip,
 } from './i18n.ts';
 import ImageLightboxModal, { LightboxImageData } from './components/ImageLightboxModal.tsx';
 import EmergencyGuideModal from './components/EmergencyGuideModal.tsx';
@@ -7293,10 +7295,7 @@ export default function App() {
             {/* Search Box */}
             <div className="bg-[#161D26] border border-white/[0.08] rounded-2xl p-4 shadow-lg flex flex-col gap-3">
               <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                <Search className="w-3.5 h-3.5 text-emerald-400" />{' '}
-                {locale === 'en'
-                  ? 'Wild Plant · Mushroom · Herb Search'
-                  : '산나물·버섯·약초 통합 검색'}
+                <Search className="w-3.5 h-3.5 text-emerald-400" /> {t(locale, 'searchPageHeading')}
               </label>
               <div className="flex gap-1.5">
                 <input
@@ -7309,9 +7308,7 @@ export default function App() {
                       ? locale === 'en'
                         ? 'Listening... Speak a plant or mushroom name.'
                         : '음성을 듣고 있습니다. 산나물이나 버섯 이름을 말씀해 주세요.'
-                      : locale === 'en'
-                      ? 'e.g. Wild garlic, Chanterelle, Gomchwi'
-                      : '예: 곰취 효능, 인삼, 능이버섯'
+                      : t(locale, 'searchPlaceholder')
                   }
                   className="flex-1 bg-[#0F141B] border border-white/[0.1] rounded-xl px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60 transition"
                 />
@@ -7398,23 +7395,28 @@ export default function App() {
                 return (
                   <div className="flex flex-col gap-1.5 pt-0.5">
                     <span className="text-[11px] text-slate-400 font-medium">
-                      {currentMonth}월 빠른 탐색
+                      {formatMonthlyQuickPicksTitle(locale, currentMonth)}
                     </span>
                     <div className="flex flex-wrap gap-1.5">
-                      {monthlyChips.map((chip) => (
-                        <button
-                          key={chip.label}
-                          type="button"
-                          onClick={() => handleSearch(chip.query)}
-                          className={`text-[11px] px-2.5 py-1 rounded-lg border transition font-medium ${
-                            chip.caution
-                              ? 'bg-amber-500/10 hover:bg-amber-500/20 border-amber-400/25 text-amber-300'
-                              : 'bg-[#0F141B] hover:bg-[#1E2733] border-white/[0.08] text-slate-200'
-                          }`}
-                        >
-                          {chip.label}
-                        </button>
-                      ))}
+                      {monthlyChips.map((chip) => {
+                        const displayLabel = translateSearchChip(locale, chip.label);
+                        return (
+                          <button
+                            key={chip.label}
+                            type="button"
+                            onClick={() =>
+                              handleSearch(locale === 'en' ? displayLabel : chip.query)
+                            }
+                            className={`text-[11px] px-2.5 py-1 rounded-lg border transition font-medium ${
+                              chip.caution
+                                ? 'bg-amber-500/10 hover:bg-amber-500/20 border-amber-400/25 text-amber-300'
+                                : 'bg-[#0F141B] hover:bg-[#1E2733] border-white/[0.08] text-slate-200'
+                            }`}
+                          >
+                            {displayLabel}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 );
@@ -7426,15 +7428,18 @@ export default function App() {
                   {t(locale, 'searchPopularTitle')}
                 </span>
                 <div className="flex flex-wrap gap-1.5">
-                  {POPULAR_SEARCHES.map((term) => (
-                    <button
-                      key={term}
-                      onClick={() => handleSearch(term)}
-                      className="text-xs bg-[#0F141B] hover:bg-slate-800 text-slate-300 px-3 py-1.5 rounded-lg border border-white/[0.08] transition flex items-center gap-1"
-                    >
-                      <Sparkles className="w-3 h-3 text-emerald-400" /> {term}
-                    </button>
-                  ))}
+                  {POPULAR_SEARCHES.map((term) => {
+                    const displayTerm = translateSearchChip(locale, term);
+                    return (
+                      <button
+                        key={term}
+                        onClick={() => handleSearch(displayTerm)}
+                        className="text-xs bg-[#0F141B] hover:bg-slate-800 text-slate-300 px-3 py-1.5 rounded-lg border border-white/[0.08] transition flex items-center gap-1"
+                      >
+                        <Sparkles className="w-3 h-3 text-emerald-400" /> {displayTerm}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -7448,7 +7453,7 @@ export default function App() {
                 </div>
                 <div>
                   <p className="text-sm font-semibold text-slate-200">{searchLoadingStep}</p>
-                  <p className="text-xs text-slate-400 mt-1">백과사전 및 식생 데이터 대조 중...</p>
+                  <p className="text-xs text-slate-400 mt-1">{t(locale, 'searchLoadingSub')}</p>
                 </div>
               </div>
             )}
@@ -7524,10 +7529,10 @@ export default function App() {
                   <ShieldAlert className="w-4 h-4 text-rose-400/90 shrink-0" />
                   <div className="min-w-0">
                     <span className="text-xs font-semibold text-slate-100 block">
-                      주의 독초·독버섯 빠른 대조
+                      {t(locale, 'searchOfflineGuideTitle')}
                     </span>
                     <span className="text-[10px] text-slate-400">
-                      오프라인 내장 · 국내 오식 다발 대표 {OFFLINE_TOXIC_REFERENCE_PAIRS.length}종
+                      {t(locale, 'searchOfflineGuideSub')}
                     </span>
                   </div>
                 </div>
@@ -7543,7 +7548,7 @@ export default function App() {
                 const kwLower = kw.toLowerCase();
                 const filteredPairs = kwLower
                   ? OFFLINE_TOXIC_REFERENCE_PAIRS.filter((p) =>
-                      `${p.toxicName} ${p.edibleLookalike} ${p.keyDistinction} ${p.category}`
+                      `${p.toxicName} ${p.edibleLookalike} ${p.keyDistinction} ${p.category} ${p.nameEn} ${p.lookalikeEn} ${p.distinguishEn} ${p.categoryEn}`
                         .toLowerCase()
                         .includes(kwLower)
                     )
@@ -7575,7 +7580,11 @@ export default function App() {
                         type="text"
                         value={offlineToxicFilter}
                         onChange={(e) => setOfflineToxicFilter(e.target.value)}
-                        placeholder="키워드 필터 (예: 곰취, 박새, 줄기, 붉은)"
+                        placeholder={
+                          locale === 'en'
+                            ? 'Filter keywords (e.g., hellebore, leek, stem)'
+                            : '키워드 필터 (예: 곰취, 박새, 줄기, 붉은)'
+                        }
                         className="w-full bg-[#0F141B] border border-white/[0.08] rounded-xl pl-8 pr-8 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-[#3D8B6E]/50 transition"
                       />
                       {offlineToxicFilter && (
@@ -7583,7 +7592,7 @@ export default function App() {
                           type="button"
                           onClick={() => setOfflineToxicFilter('')}
                           className="absolute right-2 p-1 text-slate-400 hover:text-slate-200 transition"
-                          title="필터 지우기"
+                          title={locale === 'en' ? 'Clear filter' : '필터 지우기'}
                         >
                           <X className="w-3 h-3" />
                         </button>
@@ -7592,7 +7601,15 @@ export default function App() {
 
                     <div className="flex items-center justify-between text-[11px] text-slate-400 px-0.5">
                       <span className="font-mono">
-                        표시 <strong className="text-slate-200">{filteredPairs.length}건</strong> / 전체 {OFFLINE_TOXIC_REFERENCE_PAIRS.length}건
+                        {locale === 'en' ? (
+                          <>
+                            Showing <strong className="text-slate-200">{filteredPairs.length}</strong> / {OFFLINE_TOXIC_REFERENCE_PAIRS.length}
+                          </>
+                        ) : (
+                          <>
+                            표시 <strong className="text-slate-200">{filteredPairs.length}건</strong> / 전체 {OFFLINE_TOXIC_REFERENCE_PAIRS.length}건
+                          </>
+                        )}
                       </span>
                       {kw && (
                         <button
@@ -7600,7 +7617,7 @@ export default function App() {
                           onClick={() => setOfflineToxicFilter('')}
                           className="text-slate-400 hover:text-slate-200 transition"
                         >
-                          검색어 지우기
+                          {locale === 'en' ? 'Clear' : '검색어 지우기'}
                         </button>
                       )}
                     </div>
@@ -7608,14 +7625,16 @@ export default function App() {
                     {filteredPairs.length === 0 ? (
                       <div className="bg-[#0F141B] border border-white/[0.06] rounded-xl py-4 px-3 flex flex-col items-center gap-2 text-center">
                         <p className="text-[11px] text-slate-400">
-                          "{kw}"와 일치하는 오프라인 대조 항목이 없습니다.
+                          {locale === 'en'
+                            ? `No offline look-alike matches "${kw}".`
+                            : `"${kw}"와 일치하는 오프라인 대조 항목이 없습니다.`}
                         </p>
                         <button
                           type="button"
                           onClick={() => setOfflineToxicFilter('')}
                           className="px-2.5 py-1 rounded-lg bg-[#161D26] hover:bg-[#1E2733] border border-white/[0.08] text-slate-200 text-[11px] font-medium transition"
                         >
-                          검색어 지우기
+                          {locale === 'en' ? 'Clear' : '검색어 지우기'}
                         </button>
                       </div>
                     ) : (
@@ -7628,23 +7647,29 @@ export default function App() {
                             <div className="flex items-center justify-between gap-2 text-xs">
                               <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                                 <span className="font-semibold text-rose-300">
-                                  {renderHighlight(pair.toxicName)}
+                                  {renderHighlight(locale === 'en' ? pair.nameEn : pair.toxicName)}
                                 </span>
                                 <span className="text-[10px] text-slate-500">↔</span>
                                 <span className="font-medium text-emerald-300/90">
-                                  {renderHighlight(pair.edibleLookalike)}
+                                  {renderHighlight(locale === 'en' ? pair.lookalikeEn : pair.edibleLookalike)}
                                 </span>
                               </div>
                               <button
                                 type="button"
-                                onClick={() => handleSearch(`${pair.toxicName} ${pair.edibleLookalike} 구별`)}
+                                onClick={() =>
+                                  handleSearch(
+                                    locale === 'en'
+                                      ? `${pair.nameEn} vs ${pair.lookalikeEn} distinction`
+                                      : `${pair.toxicName} ${pair.edibleLookalike} 구별`
+                                  )
+                                }
                                 className="text-[10px] px-2 py-0.5 rounded-md bg-[#161D26] hover:bg-[#1E2733] border border-white/[0.08] text-slate-300 shrink-0 transition"
                               >
-                                검색
+                                {locale === 'en' ? 'Search' : '검색'}
                               </button>
                             </div>
                             <p className="text-[11px] text-slate-300 leading-snug">
-                              {renderHighlight(pair.keyDistinction)}
+                              {renderHighlight(locale === 'en' ? pair.distinguishEn : pair.keyDistinction)}
                             </p>
                           </div>
                         ))}
