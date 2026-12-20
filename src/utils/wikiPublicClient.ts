@@ -141,23 +141,37 @@ async function fetchSummaryFromHost(
 /**
  * Resolves a Wikipedia REST summary + thumbnail for a query.
  * 1. Checks localStorage cache (max 50 entries)
- * 2. Tries active locale Wikipedia (`ko.wikipedia.org` or `en.wikipedia.org`)
- * 3. Falls back to OpenSearch title lookup if exact title misses
- * 4. Saves hit into localStorage cache
+ * 2. If `scientificName` is provided, queries Wikipedia by scientificName FIRST
+ *    to avoid homonym mismatches (e.g. bird vs plant).
+ * 3. Falls back to `query` (wikiQueryKo / wikiQueryEn / common name) and OpenSearch
+ *    only when scientificName is absent or yields no match.
+ * 4. Saves hit into localStorage cache.
  */
 export async function fetchPublicWikiSummary(
   query: string,
   locale: ResolvedLocale,
-  options?: { bypassCache?: boolean; fallbackQuery?: string }
+  options?: { bypassCache?: boolean; fallbackQuery?: string; scientificName?: string }
 ): Promise<{ summary: PublicWikiSummary; fromCache: boolean } | null> {
   const primaryLang: 'ko' | 'en' = locale === 'en' ? 'en' : 'ko';
+  const altLang: 'ko' | 'en' = primaryLang === 'ko' ? 'en' : 'ko';
   const trimmed = (query || '').trim();
-  if (!trimmed) return null;
+  const cleanSci = (options?.scientificName || '')
+    .replace(/\([^)]*\)/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!trimmed && !cleanSci) return null;
+
+  const cacheLookupKey = cleanSci || trimmed;
 
   if (!options?.bypassCache) {
-    const cached = getCachedWikiSummary(trimmed, primaryLang);
-    if (cached) {
-      return { summary: cached, fromCache: true };
+    const cachedBySci = cleanSci ? getCachedWikiSummary(cleanSci, primaryLang) : null;
+    if (cachedBySci) {
+      return { summary: cachedBySci, fromCache: true };
+    }
+    const cachedByQuery = trimmed ? getCachedWikiSummary(trimmed, primaryLang) : null;
+    if (cachedByQuery) {
+      return { summary: cachedByQuery, fromCache: true };
     }
   }
 
@@ -165,11 +179,37 @@ export async function fetchPublicWikiSummary(
     return null;
   }
 
-  // Direct REST summary lookup in active locale
-  let result = await fetchSummaryFromHost(primaryLang, trimmed);
+  let result: PublicWikiSummary | null = null;
 
-  // If missed, try Wikipedia OpenSearch on active locale to resolve exact article title
-  if (!result) {
+  // Priority 1: Scientific Name lookup (reduces homonym mis-matches dramatically)
+  if (cleanSci) {
+    // Try active locale first (ko.wikipedia often redirects Latin binomials to Korean botanical articles)
+    const primarySciHit = await fetchSummaryFromHost(primaryLang, cleanSci);
+    if (primarySciHit) {
+      result = primarySciHit;
+      // If active locale hit lacks thumbnail, borrow exact Wikimedia thumbnail from en.wikipedia
+      if (!result.thumbnailUrl && primaryLang !== 'en') {
+        const enSciHit = await fetchSummaryFromHost('en', cleanSci);
+        if (enSciHit?.thumbnailUrl) {
+          result = { ...result, thumbnailUrl: enSciHit.thumbnailUrl };
+        }
+      }
+    } else if (primaryLang !== 'en') {
+      // Fallback to English Wikipedia by scientific name (botanical gold standard)
+      const enSciHit = await fetchSummaryFromHost('en', cleanSci);
+      if (enSciHit) {
+        result = enSciHit;
+      }
+    }
+  }
+
+  // Priority 2: Common / Wiki query in active locale (only when scientificName is empty or missed)
+  if (!result && trimmed) {
+    result = await fetchSummaryFromHost(primaryLang, trimmed);
+  }
+
+  // Priority 3: OpenSearch in active locale to resolve exact article title
+  if (!result && trimmed) {
     try {
       const searchUrl = `https://${primaryLang}.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(
         trimmed
@@ -191,14 +231,16 @@ export async function fetchPublicWikiSummary(
     }
   }
 
-  // Optional fallback query (e.g. scientific name on en.wikipedia.org)
+  // Priority 4: Optional fallback query on alternate language Wikipedia
   if (!result && options?.fallbackQuery) {
-    const altLang: 'ko' | 'en' = primaryLang === 'ko' ? 'en' : 'ko';
     result = await fetchSummaryFromHost(altLang, options.fallbackQuery);
   }
 
   if (result) {
-    saveCachedWikiSummary(trimmed, primaryLang, result);
+    saveCachedWikiSummary(cacheLookupKey, primaryLang, result);
+    if (trimmed && trimmed !== cacheLookupKey) {
+      saveCachedWikiSummary(trimmed, primaryLang, result);
+    }
     return { summary: result, fromCache: false };
   }
 

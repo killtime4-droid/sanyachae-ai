@@ -186,9 +186,11 @@ const KO_DICT = {
   kpiRecheckPending: '재확인 대기',
 
   // 3-Stage Hybrid DB & Public Wiki
-  sourceLocalDb: '로컬 DB',
-  sourcePublicWiki: '공개 백과',
-  sourceAiScan: 'AI 판별',
+  sourceLocalDb: '검증됨 (로컬 DB)',
+  sourcePublicWiki: '참고 (공개 백과)',
+  sourceAiScan: 'AI 추정 (Gemini)',
+  checkLookalikesGuideBtn: '독초 대조표에서 구별법 확인',
+  toxicCrossMatchCaption: '혼동 주의 독초·독버섯 감지',
   sourceCreditWiki: '출처: Wikimedia/Wikipedia',
   wikiLoadingPhoto: '표본 사진 조회 중...',
   wikiLoadingSub: 'Wikimedia / Wikipedia 공용 DB 조회',
@@ -345,9 +347,11 @@ const EN_DICT: Record<I18nKey, string> = {
   kpiRecheckPending: 'Recheck Pins',
 
   // 3-Stage Hybrid DB & Public Wiki
-  sourceLocalDb: 'Local DB',
-  sourcePublicWiki: 'Public Wiki',
-  sourceAiScan: 'AI Scan',
+  sourceLocalDb: 'Verified (Local DB)',
+  sourcePublicWiki: 'Reference (Public Wiki)',
+  sourceAiScan: 'AI Estimate (Gemini)',
+  checkLookalikesGuideBtn: 'Check Look-alikes Guide',
+  toxicCrossMatchCaption: 'Look-alike hazard detected',
   sourceCreditWiki: 'Source: Wikimedia/Wikipedia',
   wikiLoadingPhoto: 'Loading reference photo...',
   wikiLoadingSub: 'Querying Wikimedia / Wikipedia public DB',

@@ -858,3 +858,93 @@ export function findLocalSpeciesMatch(rawQuery: string): LocalSpeciesEntry | nul
 
   return bestScore >= 60 ? bestEntry : null;
 }
+
+export interface LocalToxicCrossMatch {
+  /** Exact toxic species name in OFFLINE_TOXIC_REFERENCE_PAIRS (for direct filter navigation) */
+  toxicKeyword: string;
+  toxicNameKo: string;
+  toxicNameEn: string;
+  isDirectToxic: boolean;
+}
+
+const TOXIC_ENTRIES = LOCAL_SPECIES_DB.filter((e) => e.safetyLevel === 'TOXIC');
+
+/**
+ * Cross-matches Gemini scan / search result names or scientific names against
+ * LOCAL_SPECIES_DB toxic entries and known toxic look-alike pairs.
+ *
+ * Returns the exact toxicKeyword suitable for jumping straight to the Look-alikes tab.
+ */
+export function findLocalToxicCrossMatch(
+  texts: Array<string | null | undefined>
+): LocalToxicCrossMatch | null {
+  const validTexts = texts
+    .filter((v): v is string => typeof v === 'string' && v.trim() !== '' && v.trim() !== 'null')
+    .map((v) => v.trim());
+
+  if (validTexts.length === 0) return null;
+
+  const combinedNorm = normalizeQuery(validTexts.join(' '));
+  const combinedCompact = compactQuery(validTexts.join(' '));
+  if (!combinedCompact) return null;
+
+  // 1. Direct match against any TOXIC entry (by KO name, EN name, scientificName, or alias)
+  for (const toxic of TOXIC_ENTRIES) {
+    const keys = [
+      toxic.nameKo,
+      toxic.nameEn.replace(/\([^)]*\)/g, '').trim(),
+      toxic.scientificName,
+      ...(toxic.aliases || []),
+    ].filter(Boolean);
+
+    for (const key of keys) {
+      const kCompact = compactQuery(key);
+      const kNorm = normalizeQuery(key);
+      if (
+        (kCompact.length >= 2 && combinedCompact.includes(kCompact)) ||
+        (kNorm.length >= 4 && combinedNorm.includes(kNorm))
+      ) {
+        return {
+          toxicKeyword: toxic.nameKo,
+          toxicNameKo: toxic.nameKo,
+          toxicNameEn: toxic.nameEn,
+          isDirectToxic: true,
+        };
+      }
+    }
+  }
+
+  // 2. Match returned species (name or scientificName) against LOCAL_SPECIES_DB edible/caution items
+  //    and check if its look-alike maps to one of the 10 offline toxic entries.
+  for (const text of validTexts) {
+    const matched = findLocalSpeciesMatch(text);
+    if (!matched) continue;
+    if (matched.safetyLevel === 'TOXIC') {
+      return {
+        toxicKeyword: matched.nameKo,
+        toxicNameKo: matched.nameKo,
+        toxicNameEn: matched.nameEn,
+        isDirectToxic: true,
+      };
+    }
+
+    const lookalikeCompact = compactQuery(`${matched.lookalikeKo} ${matched.lookalikeEn}`);
+    for (const toxic of TOXIC_ENTRIES) {
+      const tKoCompact = compactQuery(toxic.nameKo);
+      const tEnCompact = compactQuery(toxic.nameEn.replace(/\([^)]*\)/g, '').trim());
+      if (
+        (tKoCompact.length >= 2 && lookalikeCompact.includes(tKoCompact)) ||
+        (tEnCompact.length >= 4 && lookalikeCompact.includes(tEnCompact))
+      ) {
+        return {
+          toxicKeyword: toxic.nameKo,
+          toxicNameKo: toxic.nameKo,
+          toxicNameEn: toxic.nameEn,
+          isDirectToxic: false,
+        };
+      }
+    }
+  }
+
+  return null;
+}

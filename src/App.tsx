@@ -99,6 +99,7 @@ import {
 } from './utils/offlineToxicReference.ts';
 import {
   findLocalSpeciesMatch,
+  findLocalToxicCrossMatch,
   type LocalSpeciesEntry,
 } from './data/speciesDb.ts';
 import {
@@ -1466,11 +1467,12 @@ const WikiReferenceImage: React.FC<WikiImageProps> = ({
     }
 
     setLoading(true);
-    const lookupTitle = (wikiQuery || commonName || scientificName || '').trim();
+    const lookupTitle = (wikiQuery || commonName || '').trim();
     const resolveImage = async () => {
-      if (lookupTitle) {
+      if (lookupTitle || scientificName) {
         const wikiHit = await fetchPublicWikiSummary(lookupTitle, locale, {
-          fallbackQuery: scientificName || commonName,
+          scientificName: scientificName || undefined,
+          fallbackQuery: commonName || scientificName,
         });
         if (wikiHit?.summary?.thumbnailUrl) {
           return wikiHit.summary.thumbnailUrl;
@@ -2190,12 +2192,25 @@ const ResultCardView: React.FC<ResultCardProps> = ({
 
   const toxicName = extractToxicName(resData.similar_toxic_warning, resData.similar_toxic_name);
   const toxicScientificName = resData.similar_toxic_scientific_name;
-  const matchedOfflineToxicName = findMatchedOfflineToxicName([
+  const localToxicCrossMatch = findLocalToxicCrossMatch([
     resData.name,
+    resData.scientific_name,
     resData.similar_toxic_name,
     resData.similar_toxic_warning,
     resData.companion_toxic_warning,
   ]);
+  const matchedOfflineToxicName =
+    findMatchedOfflineToxicName([
+      resData.name,
+      resData.similar_toxic_name,
+      resData.similar_toxic_warning,
+      resData.companion_toxic_warning,
+    ]) || localToxicCrossMatch?.toxicKeyword || null;
+  const matchedToxicDisplayLabel = localToxicCrossMatch
+    ? en
+      ? localToxicCrossMatch.toxicNameEn
+      : localToxicCrossMatch.toxicNameKo
+    : matchedOfflineToxicName;
   const confStyle = getConfidenceStyle(resData.confidence);
   const needsMorePhotos = resData.status === 'CAUTION' || resData.confidence < 80;
   const seasonWarningText =
@@ -2947,34 +2962,38 @@ const ResultCardView: React.FC<ResultCardProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenOfflineToxicRef(matchedOfflineToxicName)}
-                  className="px-2 py-1 rounded-lg bg-[#0F141B] hover:bg-[#1E2733] border border-rose-400/25 text-rose-300 text-[11px] font-medium flex items-center gap-1 transition"
-                  title={`오프라인 내장 대조표에서 "${matchedOfflineToxicName}" 즉시 비교`}
+                  className="px-2 py-1 rounded-lg bg-[#0F141B] hover:bg-[#1E2733] border border-rose-400/25 text-rose-300 text-[11px] font-normal flex items-center gap-1 transition"
+                  title={
+                    en
+                      ? `Compare "${matchedToxicDisplayLabel}" in Offline Look-alikes Guide`
+                      : `오프라인 내장 대조표에서 "${matchedOfflineToxicName}" 즉시 비교`
+                  }
                 >
                   <ShieldAlert className="w-3 h-3 shrink-0" />
-                  <span>내장 독초 대조표 보기</span>
+                  <span>{t(locale, 'checkLookalikesGuideBtn')}</span>
                 </button>
               )}
             </div>
             {resData.scientific_name && resData.scientific_name.trim() !== '' && (
               <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                <p className="text-xs font-mono text-emerald-400 italic">
+                <p className="text-xs font-normal text-slate-400 italic">
                   {resData.scientific_name}
                 </p>
                 <button
                   type="button"
                   onClick={handleCopySciName}
-                  className="px-1.5 py-0.5 rounded-md bg-[#0F141B] hover:bg-[#1E2733] border border-white/[0.08] text-slate-300 text-[10px] font-medium inline-flex items-center gap-1 transition"
-                  title="학명 복사"
+                  className="px-1.5 py-0.5 rounded-md bg-[#0F141B] hover:bg-[#1E2733] border border-white/[0.08] text-slate-300 text-[10px] font-normal inline-flex items-center gap-1 transition"
+                  title={en ? 'Copy scientific name' : '학명 복사'}
                 >
                   {sciNameCopied ? (
                     <>
-                      <Check className="w-2.5 h-2.5 text-emerald-400" />
-                      <span className="text-emerald-300">복사됨</span>
+                      <Check className="w-2.5 h-2.5 text-[#1699B8]" />
+                      <span className="text-[#1699B8]">{en ? 'Copied' : '복사됨'}</span>
                     </>
                   ) : (
                     <>
                       <Copy className="w-2.5 h-2.5" />
-                      <span>학명 복사</span>
+                      <span>{en ? 'Copy Latin' : '학명 복사'}</span>
                     </>
                   )}
                 </button>
@@ -2982,11 +3001,11 @@ const ResultCardView: React.FC<ResultCardProps> = ({
                   href={`https://www.google.com/search?q=${encodeURIComponent(resData.scientific_name.trim())}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-1.5 py-0.5 rounded-md bg-[#0F141B] hover:bg-[#1E2733] border border-white/[0.08] text-slate-300 text-[10px] font-medium inline-flex items-center gap-1 transition"
-                  title="구글에서 학명으로 외부 교차 검색"
+                  className="px-1.5 py-0.5 rounded-md bg-[#0F141B] hover:bg-[#1E2733] border border-white/[0.08] text-slate-300 text-[10px] font-normal inline-flex items-center gap-1 transition"
+                  title={en ? 'Cross-check scientific name on Google' : '구글에서 학명으로 외부 교차 검색'}
                 >
                   <ExternalLink className="w-2.5 h-2.5 text-slate-400" />
-                  <span>학명 검색</span>
+                  <span>{en ? 'Search Latin' : '학명 검색'}</span>
                 </a>
               </div>
             )}
@@ -5040,6 +5059,27 @@ const ResultCardView: React.FC<ResultCardProps> = ({
         </div>
       )}
 
+      {/* Auto-matched Toxic Look-alike 1-line Warning Link (Local DB Cross-check) */}
+      {matchedOfflineToxicName && onOpenOfflineToxicRef && (
+        <div className="border-t border-b border-[var(--border)] py-3 px-1 flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-xs text-rose-400 shrink-0" aria-hidden="true">✕</span>
+            <span className="text-xs font-normal text-[var(--fg-muted)] truncate">
+              {t(locale, 'toxicCrossMatchCaption')}:{' '}
+              <span className="text-[var(--fg)] font-medium">{matchedToxicDisplayLabel}</span>
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenOfflineToxicRef(matchedOfflineToxicName)}
+            className="text-xs font-normal text-[#1699B8] hover:underline inline-flex items-center gap-1 shrink-0 min-h-[36px]"
+          >
+            <span>[{t(locale, 'checkLookalikesGuideBtn')}]</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Disclaimer */}
       <div className="p-4 rounded-xl bg-[#121820] border border-white/[0.08] text-[11px] text-slate-400 leading-relaxed">
         <p className="font-semibold text-slate-300 mb-1 flex items-center gap-1.5">
@@ -6068,10 +6108,12 @@ export default function App() {
         showToast(t(locale, 'toastLocalDbHit'));
 
         // Opportunistically fetch free Wikipedia thumbnail if online & not already set
+        // Prioritizes scientificName first to avoid homonym mismatches
         if (!isOfflineNow && !localResult.image_url) {
           const wikiTitle = locale === 'en' ? localSpecies.wikiQueryEn : localSpecies.wikiQueryKo;
           fetchPublicWikiSummary(wikiTitle, locale, {
-            fallbackQuery: localSpecies.scientificName,
+            scientificName: localSpecies.scientificName || undefined,
+            fallbackQuery: localSpecies.nameEn,
           })
             .then((hit) => {
               if (hit?.summary?.thumbnailUrl) {
