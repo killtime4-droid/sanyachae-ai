@@ -80,13 +80,17 @@ async function postJson<T>(
           } catch {
             recordSystemEvent('판별 실패', `${path} 응답 JSON 형식 해석에 실패했습니다.`);
             throw new Error(
-              '응답 형식을 해석하지 못했습니다. 사진과 태그는 그대로 유지되니 [다시 판별] 또는 [임시 보관함에 저장]을 이용해 주세요.'
+              getActiveLocale() === 'en'
+                ? 'Unable to parse server response. Your photos and tags are preserved—tap Retry or Save to Drafts.'
+                : '응답 형식을 해석하지 못했습니다. 사진과 태그는 그대로 유지되니 [다시 판별] 또는 [임시 보관함에 저장]을 이용해 주세요.'
             );
           }
         } else {
           recordSystemEvent('판별 실패', `${path} 응답에서 유효한 JSON을 찾지 못했습니다.`);
           throw new Error(
-            '응답 형식을 해석하지 못했습니다. 사진과 태그는 그대로 유지되니 [다시 판별] 또는 [임시 보관함에 저장]을 이용해 주세요.'
+            getActiveLocale() === 'en'
+              ? 'Unable to parse server response. Your photos and tags are preserved—tap Retry or Save to Drafts.'
+              : '응답 형식을 해석하지 못했습니다. 사진과 태그는 그대로 유지되니 [다시 판별] 또는 [임시 보관함에 저장]을 이용해 주세요.'
           );
         }
       }
@@ -301,7 +305,7 @@ export async function identifyImages<T = any>(
   return postJson<T>(
     AI_CLIENT_CONFIG.endpoints.identify,
     payload,
-    '사진 분석에 실패했습니다.'
+    getActiveLocale() === 'en' ? 'Photo identification failed.' : '사진 분석에 실패했습니다.'
   );
 }
 
@@ -330,7 +334,7 @@ export async function searchWildEdible<T = any>(
   const freshData = await postJson<T>(
     AI_CLIENT_CONFIG.endpoints.search,
     { query: trimmed, language: getActiveLocale() },
-    '검색에 실패했습니다.'
+    getActiveLocale() === 'en' ? 'Search request failed.' : '검색에 실패했습니다.'
   );
   setCachedSearchResult(trimmed, freshData);
   return {

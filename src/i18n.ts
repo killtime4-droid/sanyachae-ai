@@ -156,6 +156,21 @@ const KO_DICT = {
   searchLoadingSub: '백과사전 및 식생 데이터 대조 중...',
   searchOfflineGuideTitle: '주의 독초·독버섯 빠른 대조',
   searchOfflineGuideSub: '오프라인 내장 · 국내 오식 다발 대표 10종',
+  clearResetAllBtn: '새로 시작 / 전체 초기화',
+  clearResetConfirm: '등록한 사진과 선택 태그를 초기화할까요?',
+  clearResetDoneToast: '처음부터 새로 시작하도록 초기화되었습니다.',
+  errIdentifyFailed: '판별 요청 실패',
+  errOfflineTitle: '오프라인 상태 · 사진·태그 유지됨',
+  errTimeoutTitle: '산속 약신호 · 응답 시간 초과',
+  retryIdentifyBtn: '다시 판별',
+  saveToDraftsBtn: '임시 보관함에 저장',
+  viewOfflineToxicBtn: '오프라인 독초 대조표 보기',
+  searchErrorHeading: '오류 발생',
+  loadingStep1: '1. 사진·현장 태그 정리 중',
+  loadingStep2: '2. 형태 및 유사 종 대조 중',
+  loadingStep3: '3. 독성·안전 교차 검증 중',
+  loadingInProgress: '진행 중',
+  openQueueBtn: '보관함 열기',
 
   // Empty States & Section Headings
   emptyArchiveTitle: '저장된 도감 기록이 없습니다.',
@@ -284,6 +299,21 @@ const EN_DICT: Record<I18nKey, string> = {
   searchLoadingSub: 'Cross-checking field guide & flora data...',
   searchOfflineGuideTitle: 'Toxic Look-alikes Quick Guide',
   searchOfflineGuideSub: 'Offline · 10 Common Misidentified Species',
+  clearResetAllBtn: 'Clear Photos / Reset All',
+  clearResetConfirm: 'Reset uploaded photos and selected tags?',
+  clearResetDoneToast: 'Reset complete. Ready to start fresh.',
+  errIdentifyFailed: 'Identification Failed',
+  errOfflineTitle: 'Offline · Photos & Tags Preserved',
+  errTimeoutTitle: 'Weak Signal · Request Timeout',
+  retryIdentifyBtn: 'Retry',
+  saveToDraftsBtn: 'Save to Drafts',
+  viewOfflineToxicBtn: 'View Offline Toxic Guide',
+  searchErrorHeading: 'Error',
+  loadingStep1: '1. Preparing photos & field tags',
+  loadingStep2: '2. Matching morphology & look-alikes',
+  loadingStep3: '3. Cross-checking toxicity & safety',
+  loadingInProgress: 'Running',
+  openQueueBtn: 'Open Queue',
 
   // Empty States & Section Headings
   emptyArchiveTitle: 'No saved archive records yet.',
@@ -462,4 +492,42 @@ const SEARCH_CHIP_EN: Record<string, string> = {
 export function translateSearchChip(locale: ResolvedLocale, koText: string): string {
   if (locale !== 'en') return koText;
   return SEARCH_CHIP_EN[koText] || koText;
+}
+
+export function translateQualityWarning(locale: ResolvedLocale, warning?: string | null): string | null {
+  if (!warning) return null;
+  if (locale !== 'en') return warning;
+  if (warning.includes('해상도')) {
+    return 'Low resolution (under 480px). Fine details may be blurred.';
+  }
+  if (warning.includes('어둡')) {
+    return 'Photo is slightly dark. Leaf veins may be hard to inspect.';
+  }
+  if (warning.includes('과노출')) {
+    return 'Overexposed lighting. Colors and patterns may be washed out.';
+  }
+  return warning;
+}
+
+export function translateDynamicMessage(locale: ResolvedLocale, msg: string): string {
+  if (locale !== 'en' || !msg) return msg;
+  if (msg.includes('응답 형식을 해석하지 못했습니다')) {
+    return 'Unable to parse server response. Your photos and tags are preserved—tap Retry or Save to Drafts.';
+  }
+  if (msg.includes('신호가 불안정합니다')) {
+    return 'Weak signal detected. Save to Drafts and analyze later.';
+  }
+  if (msg.includes('현재 오프라인(통신 음영 지역)')) {
+    return 'You are currently offline. Your photos and tags are preserved—save them to Drafts or check the Offline Toxic Guide.';
+  }
+  if (msg.includes('사진 분석에 실패했습니다')) {
+    return 'Photo identification failed.';
+  }
+  if (msg.includes('서버 통신 중 오류가 발생했습니다')) {
+    return 'A network or server error occurred.';
+  }
+  if (msg.includes('검색에 실패했습니다')) {
+    return 'Search request failed.';
+  }
+  return msg;
 }

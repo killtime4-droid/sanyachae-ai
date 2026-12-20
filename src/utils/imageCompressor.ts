@@ -73,8 +73,8 @@ function evaluateCanvasPhotoQuality(
       qualityScore >= 72 ? '양호' : qualityScore >= 50 ? '보통' : '주의(흐림/어두움)';
 
     let qualityWarning: string | null = null;
-    if (Math.min(naturalWidth, naturalHeight) < 400) {
-      qualityWarning = '해상도가 다소 낮습니다(400px 미만) · 세부 특징이 흐릴 수 있습니다';
+    if (Math.min(naturalWidth, naturalHeight) < 480) {
+      qualityWarning = '해상도가 다소 낮습니다(480px 미만). 세부 특징이 뭉개질 수 있습니다.';
     } else if (avgBrightness < 55) {
       qualityWarning = '조명이 다소 어둡습니다 · 잎맥 확인이 어려울 수 있습니다';
     } else if (avgBrightness > 215) {

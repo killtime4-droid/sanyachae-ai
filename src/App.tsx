@@ -107,6 +107,8 @@ import {
   saveLocaleSetting,
   t,
   translateCaptureLabel,
+  translateDynamicMessage,
+  translateQualityWarning,
   translateSearchChip,
 } from './i18n.ts';
 import ImageLightboxModal, { LightboxImageData } from './components/ImageLightboxModal.tsx';
@@ -4998,11 +5000,23 @@ export default function App() {
   const handleClearAllEncyclopediaRecheck = () => {
     const pinnedCount = encyclopediaList.filter((item) => Boolean(item.needsRecheck)).length;
     if (pinnedCount < 1) return;
-    if (!window.confirm(`재확인 핀 ${pinnedCount}건을 모두 해제할까요?`)) return;
+    if (
+      !window.confirm(
+        locale === 'en'
+          ? `Unpin all ${pinnedCount} recheck item(s)?`
+          : `재확인 핀 ${pinnedCount}건을 모두 해제할까요?`
+      )
+    ) {
+      return;
+    }
     const { list, clearedCount } = clearAllEncyclopediaRecheck();
     setEncyclopediaList(list);
     triggerSuccessHaptic();
-    showToast(`재확인 핀 ${clearedCount}건을 모두 해제했습니다.`);
+    showToast(
+      locale === 'en'
+        ? `Unpinned ${clearedCount} recheck item(s).`
+        : `재확인 핀 ${clearedCount}건을 모두 해제했습니다.`
+    );
   };
 
   const handleToggleResultRecheck = (name: string) => {
@@ -5526,7 +5540,11 @@ export default function App() {
     await addToOfflineQueue(newItem);
     await refreshQueue();
     triggerSuccessHaptic();
-    showToast('사진과 현장 태그를 임시 보관함에 저장했습니다. 하산 후 이어서 판별하세요.');
+    showToast(
+      locale === 'en'
+        ? 'Photos and tags saved to Drafts. Analyze them once back online.'
+        : '사진과 현장 태그를 임시 보관함에 저장했습니다. 하산 후 이어서 판별하세요.'
+    );
   };
 
   const handleLoadQueueItemToCapture = (item: OfflineQueueItem) => {
@@ -6122,7 +6140,7 @@ export default function App() {
                   {!isOnline && (
                     <span className="inline-flex items-center gap-1 text-[var(--safe-caution)]">
                       <WifiOff className="w-3 h-3" />
-                      <span>오프라인 모드</span>
+                      <span>{locale === 'en' ? 'Offline Mode' : '오프라인 모드'}</span>
                     </span>
                   )}
                 </div>
@@ -6133,7 +6151,11 @@ export default function App() {
                     className="text-[11px] tabular-nums text-[var(--safe-caution)] hover:opacity-80 transition flex items-center gap-1"
                   >
                     <Archive className="w-3 h-3" />
-                    <span>대기 사진 {offlineQueue.filter((i) => !i.analyzed).length}건</span>
+                    <span>
+                      {locale === 'en'
+                        ? `Pending ${offlineQueue.filter((i) => !i.analyzed).length}`
+                        : `대기 사진 ${offlineQueue.filter((i) => !i.analyzed).length}건`}
+                    </span>
                   </button>
                 )}
               </div>
@@ -6144,7 +6166,9 @@ export default function App() {
                 <div className="flex items-center gap-1.5 min-w-0">
                   <Wifi className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
                   <span className="text-[var(--text-primary)] tabular-nums truncate">
-                    임시 보관 {offlineQueue.length}건 · 연결 복구됨
+                    {locale === 'en'
+                      ? `Drafts ${offlineQueue.length} · Back Online`
+                      : `임시 보관 ${offlineQueue.length}건 · 연결 복구됨`}
                   </span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -6156,14 +6180,14 @@ export default function App() {
                     }}
                     className="text-xs text-[var(--accent)] hover:opacity-80 transition whitespace-nowrap"
                   >
-                    보관함 열기
+                    {t(locale, 'openQueueBtn')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowQueueRecoveryBanner(false)}
                     className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition"
-                    title="닫기"
-                    aria-label="온라인 복귀 안내 닫기"
+                    title={t(locale, 'closeBtn')}
+                    aria-label={t(locale, 'closeBtn')}
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -6708,7 +6732,9 @@ export default function App() {
                           {slot.compressionInfo?.qualityWarning && (
                             <div className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/25 text-[11px] text-amber-300 flex items-center gap-1.5">
                               <AlertTriangle className="w-3 h-3 text-amber-400/90 shrink-0" />
-                              <span className="truncate">{slot.compressionInfo.qualityWarning}</span>
+                              <span className="truncate">
+                                {translateQualityWarning(locale, slot.compressionInfo.qualityWarning)}
+                              </span>
                             </div>
                           )}
                         </div>
@@ -7030,7 +7056,7 @@ export default function App() {
                       Boolean(sensoryScent || sensorySap || sensoryTexture);
                     if (
                       hasAnySelection &&
-                      !window.confirm('등록한 사진과 선택 태그를 초기화할까요?')
+                      !window.confirm(t(locale, 'clearResetConfirm'))
                     ) {
                       return;
                     }
@@ -7049,12 +7075,12 @@ export default function App() {
                     }
                     setPhotoResult(null);
                     setPhotoError(null);
-                    showToast('처음부터 새로 시작하도록 초기화되었습니다.');
+                    showToast(t(locale, 'clearResetDoneToast'));
                   }}
                   className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 border border-white/[0.08] text-slate-300 hover:text-white font-medium rounded-2xl flex items-center justify-center gap-1.5 transition text-xs"
                 >
                   <RefreshCw className="w-3.5 h-3.5 text-slate-400" />
-                  <span>새로 시작 / 전체 초기화</span>
+                  <span>{t(locale, 'clearResetAllBtn')}</span>
                 </button>
               </div>
             )}
@@ -7070,9 +7096,9 @@ export default function App() {
                 </div>
                 <div className="flex flex-col gap-1.5">
                   {[
-                    { step: 1, label: '1. 사진·현장 태그 정리 중' },
-                    { step: 2, label: '2. 형태 및 유사 종 대조 중' },
-                    { step: 3, label: '3. 독성·안전 교차 검증 중' },
+                    { step: 1, label: t(locale, 'loadingStep1') },
+                    { step: 2, label: t(locale, 'loadingStep2') },
+                    { step: 3, label: t(locale, 'loadingStep3') },
                   ].map((item) => {
                     const isDone = photoLoadingStage > item.step;
                     const isActive = photoLoadingStage === item.step;
@@ -7090,7 +7116,9 @@ export default function App() {
                         <span>{item.label}</span>
                         {isDone && <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />}
                         {isActive && (
-                          <span className="text-[10px] font-mono text-emerald-300/90">진행 중</span>
+                          <span className="text-[10px] font-mono text-emerald-300/90">
+                            {t(locale, 'loadingInProgress')}
+                          </span>
                         )}
                       </div>
                     );
@@ -7112,17 +7140,19 @@ export default function App() {
                     <div className="min-w-0 flex-1">
                       <p className="text-xs text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
                         {photoErrorIsOffline
-                          ? '오프라인 상태 · 사진·태그 유지됨'
+                          ? t(locale, 'errOfflineTitle')
                           : photoErrorIsTimeout
-                          ? '산속 약신호 · 응답 시간 초과'
-                          : '판별 요청 실패'}
+                          ? t(locale, 'errTimeoutTitle')
+                          : t(locale, 'errIdentifyFailed')}
                       </p>
                       <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">
-                        {photoError}
+                        {translateDynamicMessage(locale, photoError)}
                       </p>
                       {uploadedCount > 0 && (
                         <p className="text-[11px] tabular-nums text-[var(--text-secondary)] mt-1">
-                          등록된 사진 {uploadedCount}장과 현장 태그는 그대로 유지됩니다.
+                          {locale === 'en'
+                            ? `Your ${uploadedCount} photo${uploadedCount > 1 ? 's' : ''} and field tags are preserved.`
+                            : `등록된 사진 ${uploadedCount}장과 현장 태그는 그대로 유지됩니다.`}
                         </p>
                       )}
                     </div>
@@ -7134,7 +7164,7 @@ export default function App() {
                       className="px-2.5 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white btn-accent-solid text-[11px] inline-flex items-center gap-1 shrink-0 transition"
                     >
                       <Archive className="w-3.5 h-3.5 shrink-0" />
-                      <span>임시 보관함에 저장</span>
+                      <span>{t(locale, 'saveToDraftsBtn')}</span>
                     </button>
                   )}
                 </div>
@@ -7150,7 +7180,7 @@ export default function App() {
                         className="text-xs text-[var(--accent)] hover:opacity-80 inline-flex items-center gap-1 transition"
                       >
                         <ShieldAlert className="w-3.5 h-3.5" />
-                        <span>오프라인 독초 대조표 보기</span>
+                        <span>{t(locale, 'viewOfflineToxicBtn')}</span>
                       </button>
                     </div>
                   ) : (
@@ -7162,7 +7192,7 @@ export default function App() {
                         className="py-2 px-3 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 disabled:cursor-not-allowed text-white btn-accent-solid text-xs flex items-center justify-center gap-1.5 transition"
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
-                        <span>다시 판별</span>
+                        <span>{t(locale, 'retryIdentifyBtn')}</span>
                       </button>
                       <button
                         type="button"
@@ -7170,7 +7200,7 @@ export default function App() {
                         className="py-2 px-3 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] text-xs flex items-center justify-center gap-1.5 transition"
                       >
                         <Archive className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
-                        <span>임시 보관함에 저장</span>
+                        <span>{t(locale, 'saveToDraftsBtn')}</span>
                       </button>
                     </div>
                   )
@@ -7463,8 +7493,10 @@ export default function App() {
               <div className="bg-rose-500/10 border border-rose-500/30 rounded-2xl p-4 text-rose-300 text-sm flex items-start gap-3">
                 <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
                 <div className="flex-1">
-                  <p className="font-semibold">오류 발생</p>
-                  <p className="text-xs mt-0.5 opacity-90">{searchError}</p>
+                  <p className="font-semibold">{t(locale, 'searchErrorHeading')}</p>
+                  <p className="text-xs mt-0.5 opacity-90">
+                    {translateDynamicMessage(locale, searchError)}
+                  </p>
                 </div>
               </div>
             )}
