@@ -352,6 +352,17 @@ const KO_DICT = {
   expertInatLink: 'iNaturalist 관측·전문가 확인',
   expertGbifLink: 'GBIF 분류·분포 상세',
   drawerInjectedRulesLabel: '주입 규칙',
+
+  // Immortal Phase 1: JSON Backup, Safe Merge Restore & Cache Lifecycle (영속 1차)
+  drawerImmortalTitle: '영속 백업·캐시',
+  drawerImmortalBackupBtn: 'JSON 백업',
+  drawerImmortalRestoreBtn: 'JSON 복원',
+  drawerImmortalPruneBtn: '오래된 캐시 정리',
+  toastImmortalBackupDone: '자가 진화 DB·캐시 JSON 백업 파일을 저장했습니다. (API 키 제외)',
+  toastImmortalBackupFail: '백업 파일 생성에 실패했습니다.',
+  toastImmortalRestoreInvalidJson: '올바른 JSON 파일이 아닙니다. 백업 파일을 다시 확인해 주세요.',
+  toastImmortalRestoreInvalidSchema: '지원하지 않는 백업 형식입니다. 필수 키(userSpeciesDb/userOverrides/gbifCache)가 없습니다.',
+  toastImmortalPruneNone: '정리할 90일 초과 GBIF 캐시가 없습니다.',
 } as const;
 
 export type I18nKey = keyof typeof KO_DICT;
@@ -663,6 +674,17 @@ const EN_DICT: Record<I18nKey, string> = {
   expertInatLink: 'iNaturalist Observations & Experts',
   expertGbifLink: 'GBIF Taxonomy & Distribution',
   drawerInjectedRulesLabel: 'Injected Rules',
+
+  // Immortal Phase 1: JSON Backup, Safe Merge Restore & Cache Lifecycle (영속 1차)
+  drawerImmortalTitle: 'Immortal Backup & Cache',
+  drawerImmortalBackupBtn: 'JSON Backup',
+  drawerImmortalRestoreBtn: 'JSON Restore',
+  drawerImmortalPruneBtn: 'Prune Stale Cache',
+  toastImmortalBackupDone: 'Saved local DB & cache JSON backup. (API keys excluded)',
+  toastImmortalBackupFail: 'Failed to create backup file.',
+  toastImmortalRestoreInvalidJson: 'Invalid JSON file. Please check the backup file.',
+  toastImmortalRestoreInvalidSchema: 'Unsupported backup schema. Required keys (userSpeciesDb/userOverrides/gbifCache) missing.',
+  toastImmortalPruneNone: 'No GBIF cache entries older than 90 days to prune.',
 };
 
 export function t(locale: ResolvedLocale, key: I18nKey): string {

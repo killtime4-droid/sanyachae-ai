@@ -43,6 +43,13 @@ import {
   type ConstellationStatusReport,
 } from '../utils/safetyValidator.ts';
 import { getInjectedRuleCount } from '../utils/feedbackInjector.ts';
+import {
+  exportUserData,
+  importUserData,
+  getOfflineCacheLifecycleStats,
+  pruneStaleGbifCache,
+  type OfflineCacheLifecycleStats,
+} from '../utils/backupManager.ts';
 import { AppLocaleSetting, ResolvedLocale, t } from '../i18n.ts';
 
 const ESTIMATED_LOCAL_STORAGE_QUOTA_BYTES = 5 * 1024 * 1024;
@@ -142,6 +149,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
   onShowToast,
 }) => {
   const importInputRef = useRef<HTMLInputElement>(null);
+  const immortalRestoreInputRef = useRef<HTMLInputElement>(null);
   const [apiKeyStatus, setApiKeyStatus] = useState<'checking' | 'configured' | 'missing' | 'offline'>(
     isOnline ? 'checking' : 'offline'
   );
@@ -166,6 +174,10 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
     getConstellationStatus()
   );
   const [injectedRuleCount, setInjectedRuleCount] = useState<number>(() => getInjectedRuleCount());
+  const [cacheStats, setCacheStats] = useState<OfflineCacheLifecycleStats>(() =>
+    getOfflineCacheLifecycleStats()
+  );
+  const [immortalRestoreSummary, setImmortalRestoreSummary] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -205,6 +217,8 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
     setUserDbStats(getUserDbStats());
     setConstellationStatus(getConstellationStatus());
     setInjectedRuleCount(getInjectedRuleCount());
+    setCacheStats(getOfflineCacheLifecycleStats());
+    setImmortalRestoreSummary(null);
     setApiKeyEditing(false);
     setApiKeyDraft('');
     setPlantNetEditing(false);
@@ -285,7 +299,69 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
     setConstellationStatus(report);
     setUserDbStats(getUserDbStats());
     setInjectedRuleCount(getInjectedRuleCount());
+    setCacheStats(getOfflineCacheLifecycleStats());
     onShowToast?.(t(locale, 'toastIntegrityDone'));
+  };
+
+  const handleImmortalExport = () => {
+    const res = exportUserData();
+    if (res.ok) {
+      onShowToast?.(t(locale, 'toastImmortalBackupDone'));
+    } else {
+      onShowToast?.(t(locale, 'toastImmortalBackupFail'));
+    }
+  };
+
+  const handleImmortalRestoreFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = typeof reader.result === 'string' ? reader.result : '';
+      const outcome = importUserData(text);
+      if (!outcome.ok) {
+        onShowToast?.(
+          outcome.errorCode === 'invalid_json'
+            ? t(locale, 'toastImmortalRestoreInvalidJson')
+            : t(locale, 'toastImmortalRestoreInvalidSchema')
+        );
+      } else {
+        const summary = en
+          ? `Added ${outcome.addedCount} · Merged ${outcome.mergedCount} · Blocked ${outcome.safetyBlockedCount}`
+          : `추가 ${outcome.addedCount}건 · 병합 ${outcome.mergedCount}건 · 안전 차단 ${outcome.safetyBlockedCount}건`;
+        setImmortalRestoreSummary(summary);
+        setUserDbStats(getUserDbStats());
+        setConstellationStatus(getConstellationStatus());
+        setInjectedRuleCount(getInjectedRuleCount());
+        setCacheStats(getOfflineCacheLifecycleStats());
+        onShowToast?.(summary);
+      }
+      if (immortalRestoreInputRef.current) {
+        immortalRestoreInputRef.current.value = '';
+      }
+    };
+    reader.onerror = () => {
+      onShowToast?.(t(locale, 'toastImmortalRestoreInvalidJson'));
+      if (immortalRestoreInputRef.current) {
+        immortalRestoreInputRef.current.value = '';
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const handlePruneStaleCache = () => {
+    const res = pruneStaleGbifCache();
+    setCacheStats(getOfflineCacheLifecycleStats());
+    setConstellationStatus(getConstellationStatus());
+    if (res.removedCount === 0) {
+      onShowToast?.(t(locale, 'toastImmortalPruneNone'));
+      return;
+    }
+    onShowToast?.(
+      en
+        ? `Pruned ${res.removedCount} stale GBIF cache entr${res.removedCount === 1 ? 'y' : 'ies'}.`
+        : `90일 초과 GBIF 캐시 ${res.removedCount}건을 정리했습니다.`
+    );
   };
 
   const handleExportUserDbJson = () => {
@@ -367,6 +443,13 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
         type="file"
         ref={importInputRef}
         onChange={handleFileChange}
+        accept="application/json,.json"
+        className="hidden"
+      />
+      <input
+        type="file"
+        ref={immortalRestoreInputRef}
+        onChange={handleImmortalRestoreFileChange}
         accept="application/json,.json"
         className="hidden"
       />
@@ -904,6 +987,52 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
               </button>
             </div>
 
+            {/* Immortal Phase 1: JSON Backup, Safe Merge Restore & Cache Lifecycle (영속 1차) */}
+            <div className="px-5 py-2.5 border-t border-[var(--border-hairline)] flex flex-col gap-2">
+              <span className="text-[11px] text-[var(--text-secondary)]" style={{ fontWeight: 500 }}>
+                {t(locale, 'drawerImmortalTitle')}
+              </span>
+              <p className="text-xs tabular-nums text-[var(--text-primary)]" style={{ fontWeight: 400 }}>
+                {en
+                  ? `Storage ${cacheStats.storageUsedKb}KB · GBIF ${cacheStats.gbifTotalCount} (>90d: ${cacheStats.gbifStaleCount})`
+                  : `저장 ${cacheStats.storageUsedKb}KB · GBIF ${cacheStats.gbifTotalCount}건 (90일 초과 ${cacheStats.gbifStaleCount}건)`}
+              </p>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleImmortalExport}
+                  className="py-2 px-2.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-xs text-[var(--text-primary)] flex items-center justify-center gap-1.5 transition"
+                  style={{ fontWeight: 500 }}
+                >
+                  <Download className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                  <span className="truncate">{t(locale, 'drawerImmortalBackupBtn')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => immortalRestoreInputRef.current?.click()}
+                  className="py-2 px-2.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-xs text-[var(--text-primary)] flex items-center justify-center gap-1.5 transition"
+                  style={{ fontWeight: 500 }}
+                >
+                  <FileUp className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                  <span className="truncate">{t(locale, 'drawerImmortalRestoreBtn')}</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={handlePruneStaleCache}
+                className="w-full py-2 px-3 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-xs text-[var(--text-secondary)] flex items-center justify-center gap-1.5 transition"
+                style={{ fontWeight: 400 }}
+              >
+                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                <span>{t(locale, 'drawerImmortalPruneBtn')}</span>
+              </button>
+              {immortalRestoreSummary && (
+                <p className="text-[11px] tabular-nums text-[var(--accent)] leading-snug" style={{ fontWeight: 500 }}>
+                  {immortalRestoreSummary}
+                </p>
+              )}
+            </div>
+
             {/* Backup Reminder Interval Setting (14d / 30d / 60d / Off) */}
             {onChangeBackupReminderDays && (
               <div className="px-5 py-2.5 flex items-center justify-between gap-2">
@@ -1302,8 +1431,8 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
             <div className="flex items-center justify-between gap-2">
               <span className="text-[var(--text-primary)] truncate">
                 {en
-                  ? 'Sanyachae AI · Field Guide v5.4 (Constellation 4)'
-                  : '산야채-ai · Field Guide v5.4 (성좌 4차)'}
+                  ? 'Sanyachae AI · Field Guide v6.0 (Immortal 1)'
+                  : '산야채-ai · Field Guide v6.0 (영속 1차)'}
               </span>
               <button
                 type="button"
