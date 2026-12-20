@@ -4,6 +4,7 @@ import {
   BookOpen,
   ChevronRight,
   Clock,
+  Copy,
   Download,
   FileUp,
   KeyRound,
@@ -44,6 +45,7 @@ import {
 } from '../utils/safetyValidator.ts';
 import { getInjectedRuleCount } from '../utils/feedbackInjector.ts';
 import {
+  buildSystemDiagnosticReport,
   exportUserData,
   importUserData,
   getOfflineCacheLifecycleStats,
@@ -362,6 +364,31 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
         ? `Pruned ${res.removedCount} stale GBIF cache entr${res.removedCount === 1 ? 'y' : 'ies'}.`
         : `90일 초과 GBIF 캐시 ${res.removedCount}건을 정리했습니다.`
     );
+  };
+
+  const handleCopyDiagnosticReport = async () => {
+    const report = buildSystemDiagnosticReport({
+      locale,
+      isOnline,
+      pendingQueueCount,
+    });
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(report);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = report;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      onShowToast?.(t(locale, 'toastDiagCopied'));
+    } catch {
+      onShowToast?.(t(locale, 'toastDiagCopyFail'));
+    }
   };
 
   const handleExportUserDbJson = () => {
@@ -1031,6 +1058,15 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                   {immortalRestoreSummary}
                 </p>
               )}
+              <button
+                type="button"
+                onClick={handleCopyDiagnosticReport}
+                className="w-full py-2 px-3 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-xs text-[var(--text-primary)] flex items-center justify-center gap-1.5 transition"
+                style={{ fontWeight: 500 }}
+              >
+                <Copy className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                <span>{t(locale, 'drawerCopyDiagBtn')}</span>
+              </button>
             </div>
 
             {/* Backup Reminder Interval Setting (14d / 30d / 60d / Off) */}
@@ -1431,8 +1467,8 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
             <div className="flex items-center justify-between gap-2">
               <span className="text-[var(--text-primary)] truncate">
                 {en
-                  ? 'Sanyachae AI · Field Guide v6.0 (Immortal 1)'
-                  : '산야채-ai · Field Guide v6.0 (영속 1차)'}
+                  ? 'Sanyachae AI · Field Guide v6.1 (Immortal 2)'
+                  : '산야채-ai · Field Guide v6.1 (영속 2차)'}
               </span>
               <button
                 type="button"

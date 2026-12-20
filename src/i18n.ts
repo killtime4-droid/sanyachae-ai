@@ -363,6 +363,14 @@ const KO_DICT = {
   toastImmortalRestoreInvalidJson: '올바른 JSON 파일이 아닙니다. 백업 파일을 다시 확인해 주세요.',
   toastImmortalRestoreInvalidSchema: '지원하지 않는 백업 형식입니다. 필수 키(userSpeciesDb/userOverrides/gbifCache)가 없습니다.',
   toastImmortalPruneNone: '정리할 90일 초과 GBIF 캐시가 없습니다.',
+
+  // Immortal Phase 2: Offline Queue Recovery Batch Scan & System Diagnostic Report (영속 2차)
+  queueBatchScanBtn: '일괄 판별',
+  queueBatchScanningLabel: '일괄 판별 중',
+  queueNoPendingAlert: '판별할 대기 항목이 없습니다. 모든 항목이 이미 완료되었습니다.',
+  drawerCopyDiagBtn: '진단 리포트 복사',
+  toastDiagCopied: '시스템 진단 리포트가 클립보드에 복사되었습니다. (API 키 원문 제외)',
+  toastDiagCopyFail: '진단 리포트 복사에 실패했습니다.',
 } as const;
 
 export type I18nKey = keyof typeof KO_DICT;
@@ -685,6 +693,14 @@ const EN_DICT: Record<I18nKey, string> = {
   toastImmortalRestoreInvalidJson: 'Invalid JSON file. Please check the backup file.',
   toastImmortalRestoreInvalidSchema: 'Unsupported backup schema. Required keys (userSpeciesDb/userOverrides/gbifCache) missing.',
   toastImmortalPruneNone: 'No GBIF cache entries older than 90 days to prune.',
+
+  // Immortal Phase 2: Offline Queue Recovery Batch Scan & System Diagnostic Report (영속 2차)
+  queueBatchScanBtn: 'Batch Scan',
+  queueBatchScanningLabel: 'Batch Scanning',
+  queueNoPendingAlert: 'No pending items to scan. All queued items are already analyzed.',
+  drawerCopyDiagBtn: 'Copy Diagnostic Report',
+  toastDiagCopied: 'System diagnostic report copied to clipboard. (API keys excluded)',
+  toastDiagCopyFail: 'Failed to copy diagnostic report.',
 };
 
 export function t(locale: ResolvedLocale, key: I18nKey): string {

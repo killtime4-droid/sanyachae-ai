@@ -31,14 +31,20 @@ import {
 } from './gbifClient.ts';
 import {
   enforceSafetyOnUserSpeciesEntry,
+  formatConstellationCheckTime,
+  getConstellationStatus,
   getSafetyRiskRank,
   recordRuntimeSafetyConflictBlock,
   runConstellationIntegrityCheck,
   type SafetyGrade,
 } from './safetyValidator.ts';
+import { getStoredGeminiApiKey } from './apiKeyStorage.ts';
+import { getStoredPlantNetApiKey } from './plantnetClient.ts';
 
 export const BACKUP_SCHEMA_VERSION = 1;
-export const BACKUP_APP_VERSION = 'v6.0 (영속 1차)';
+export const BACKUP_APP_VERSION = 'v6.1 (영속 2차)';
+export const BACKUP_APP_VERSION_EN = 'v6.1 (Immortal 2)';
+export const CURRENT_SW_CACHE_KEY = 'sanyachae-static-v7-immortal-2';
 export const STALE_GBIF_CACHE_DAYS = 90;
 const STALE_GBIF_CACHE_MS = STALE_GBIF_CACHE_DAYS * 24 * 60 * 60 * 1000;
 const MAX_MERGED_GBIF_ENTRIES = 150;
@@ -525,4 +531,47 @@ export function pruneStaleGbifCache(): PruneStaleCacheResult {
     removedCount,
     remainingCount: Object.keys(nextMap).length,
   };
+}
+
+/**
+ * Builds a concise plain-text system diagnostic summary for troubleshooting.
+ * STRICT SECURITY RULE: Never includes raw API keys — only boolean configured/unset status.
+ */
+export function buildSystemDiagnosticReport(params: {
+  locale: 'ko' | 'en';
+  isOnline: boolean;
+  pendingQueueCount: number;
+}): string {
+  const en = params.locale === 'en';
+  const speciesCount = getUserSpeciesDb().length;
+  const overrideCount = getUserOverrides().length;
+  const cacheStats = getOfflineCacheLifecycleStats();
+  const constellation = getConstellationStatus();
+  const hasGeminiKey = Boolean(getStoredGeminiApiKey());
+  const hasPlantNetKey = Boolean(getStoredPlantNetApiKey());
+  const checkedAt = formatConstellationCheckTime(constellation.lastCheckedAt, params.locale);
+
+  if (en) {
+    return [
+      '[Sanyachae AI · System Diagnostic Report]',
+      `Version: ${BACKUP_APP_VERSION_EN}`,
+      `Language: en | Network: ${params.isOnline ? 'Online' : 'Offline'}`,
+      `SW Cache Key: ${CURRENT_SW_CACHE_KEY}`,
+      `API Keys: Gemini=${hasGeminiKey ? 'Set' : 'Not set'}, Pl@ntNet=${hasPlantNetKey ? 'Set' : 'Not set'}`,
+      `Local Data: userSpeciesDb=${speciesCount}, userOverrides=${overrideCount}, gbifCache=${cacheStats.gbifTotalCount} (>90d: ${cacheStats.gbifStaleCount}), pendingQueue=${params.pendingQueueCount}`,
+      `Storage Usage: ${cacheStats.storageUsedKb} KB`,
+      `Constellation Integrity: blocked=${constellation.conflictBlockedCount}, deduped=${constellation.dedupedCount}, repaired=${constellation.repairedCount}, cacheFlags=${constellation.cacheAnomalyCount}, lastChecked=${checkedAt}`,
+    ].join('\n');
+  }
+
+  return [
+    '[산야채 AI · 시스템 진단 리포트]',
+    `앱 버전: ${BACKUP_APP_VERSION}`,
+    `언어: ko | 네트워크: ${params.isOnline ? '온라인' : '오프라인'}`,
+    `SW 캐시 키: ${CURRENT_SW_CACHE_KEY}`,
+    `API 키 설정: Gemini=${hasGeminiKey ? '설정됨' : '미설정'}, Pl@ntNet=${hasPlantNetKey ? '설정됨' : '미설정'}`,
+    `로컬 데이터: userSpeciesDb=${speciesCount}건, userOverrides=${overrideCount}건, gbifCache=${cacheStats.gbifTotalCount}건(90일 초과 ${cacheStats.gbifStaleCount}건), 대기열=${params.pendingQueueCount}건`,
+    `로컬 저장소 사용량: ${cacheStats.storageUsedKb} KB`,
+    `성좌 무결성 점검: 충돌차단=${constellation.conflictBlockedCount}건, 중복정리=${constellation.dedupedCount}건, 복구=${constellation.repairedCount}건, 캐시이상=${constellation.cacheAnomalyCount}건, 마지막점검=${checkedAt}`,
+  ].join('\n');
 }

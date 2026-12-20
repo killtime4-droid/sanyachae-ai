@@ -6377,13 +6377,11 @@ export default function App() {
   useEffect(() => {
     const handleOnline = async () => {
       setIsOnline(true);
-      if (wasOfflineRef.current) {
-        wasOfflineRef.current = false;
-        const items = await getOfflineQueue();
-        setOfflineQueue(items);
-        if (items.length > 0) {
-          setShowQueueRecoveryBanner(true);
-        }
+      wasOfflineRef.current = false;
+      const items = await getOfflineQueue();
+      setOfflineQueue(items);
+      if (items.some((it) => !it.analyzed)) {
+        setShowQueueRecoveryBanner(true);
       }
     };
     const handleOffline = () => {
@@ -6394,7 +6392,15 @@ export default function App() {
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
-    getOfflineQueue().then((items) => setOfflineQueue(items));
+    getOfflineQueue().then((items) => {
+      setOfflineQueue(items);
+      if (
+        (typeof navigator === 'undefined' || navigator.onLine !== false) &&
+        items.some((it) => !it.analyzed)
+      ) {
+        setShowQueueRecoveryBanner(true);
+      }
+    });
     setEncyclopediaList(getSavedEncyclopedia());
     runConstellationIntegrityCheck();
 
@@ -7161,14 +7167,16 @@ export default function App() {
   };
 
   const handleBatchAnalyzeQueue = async () => {
+    if (batchAnalyzing) return;
     const unanalyzed = offlineQueue.filter((item) => !item.analyzed);
     if (unanalyzed.length === 0) {
-      alert('분석할 미완료 항목이 없습니다. 모든 항목이 이미 분석되었습니다.');
+      showToast(t(locale, 'queueNoPendingAlert'));
       return;
     }
 
     setBatchAnalyzing(true);
     let successCount = 0;
+    let failCount = 0;
 
     for (let i = 0; i < unanalyzed.length; i++) {
       const item = unanalyzed[i];
@@ -7180,17 +7188,64 @@ export default function App() {
           mimeType: img.mimeType,
         }));
 
-        const data = await identifyImages<WildEdibleResult>(imagesPayload, selectedHabitatTags);
+        // Full sequential pipeline: Gemini + optional Pl@ntNet dual cross-check
+        const [data, plantnetResult] = await Promise.all([
+          identifyImages<WildEdibleResult>(imagesPayload, {
+            habitatTags: item.habitatTags?.length ? item.habitatTags : selectedHabitatTags,
+            sizeScale: item.sizeScale || undefined,
+            growthStage: item.growthStage || undefined,
+            sensoryNotes: item.sensoryNotes || undefined,
+          }),
+          identifyWithPlantNet(imagesPayload).catch(() => null),
+        ]);
+
+        const localSpeciesMatch =
+          findLocalSpeciesMatch(data.scientific_name || '') ||
+          findLocalSpeciesMatch(data.name || '');
+        const crossCheck = evaluateDualCrossCheck({
+          geminiScientificName: data.scientific_name || localSpeciesMatch?.scientificName || '',
+          geminiConfidence: data.confidence,
+          plantnetResult,
+        });
+        const isCrossMismatch = crossCheck.status === 'mismatch';
+
+        const rawMerged: WildEdibleResult = {
+          ...data,
+          status: isCrossMismatch && data.status === 'EDIBLE' ? 'CAUTION' : data.status,
+          ...(isCrossMismatch ? { recipe: undefined, prep_tip: null } : {}),
+          cross_check: crossCheck,
+          data_source: 'ai_scan',
+          ...(localSpeciesMatch
+            ? {
+                scientific_name: data.scientific_name || localSpeciesMatch.scientificName,
+                ...(localSpeciesMatch.imageUrl ? { image_url: localSpeciesMatch.imageUrl } : {}),
+              }
+            : {}),
+        };
+
+        // Highest-Risk Wins safety validation & user override check
+        const finalData = validateAndEnforceSafetyGuard(
+          applyUserOverrideToResult(rawMerged, locale).result,
+          locale
+        ).result;
+
+        // Warm GBIF taxonomy cache silently when scientific name is available
+        if (isPlausibleScientificName(finalData.scientific_name)) {
+          await verifySpeciesWithGbif(finalData.scientific_name).catch(() => null);
+        }
+
         setTodayPhotoCount(incrementTodayPhotoIdentifyCount());
         await updateQueueItem({
           ...item,
           analyzed: true,
-          result: data,
+          result: finalData,
         });
-        saveToEncyclopedia(data);
+        saveToEncyclopedia(finalData);
         refreshEncyclopedia();
         successCount++;
       } catch (e) {
+        // Keep failed item untouched in queue so user never loses field photos
+        failCount++;
         console.error('Batch analyze item error:', e);
       }
     }
@@ -7198,7 +7253,14 @@ export default function App() {
     await refreshQueue();
     setBatchAnalyzing(false);
     setBatchProgress(null);
-    showToast(`일괄 분석 완료: ${successCount}건이 성공적으로 분석되었습니다.`);
+    if (failCount === 0) {
+      setShowQueueRecoveryBanner(false);
+    }
+    showToast(
+      locale === 'en'
+        ? `Batch scan complete: ${successCount} succeeded${failCount > 0 ? ` · ${failCount} failed (kept in queue)` : ''}.`
+        : `일괄 판별 완료: 성공 ${successCount}건${failCount > 0 ? ` · 실패 ${failCount}건(대기열 유지)` : ''}`
+    );
   };
 
   const handleDeleteQueueItem = async (id: string) => {
@@ -7849,7 +7911,9 @@ export default function App() {
       {/* Network Offline / Queue Recovery Strip (Hidden cleanly during normal online state) */}
       {(!isOnline ||
         offlineQueue.filter((i) => !i.analyzed).length > 0 ||
-        (isOnline && showQueueRecoveryBanner && offlineQueue.length > 0)) && (
+        (isOnline &&
+          showQueueRecoveryBanner &&
+          offlineQueue.some((i) => !i.analyzed))) && (
         <div className="bg-[var(--bg-canvas)] border-b border-[var(--border-hairline)] px-4">
           <div className="max-w-md mx-auto flex flex-col divide-y divide-[var(--border-hairline)]">
             {(!isOnline || offlineQueue.filter((i) => !i.analyzed).length > 0) && (
@@ -7879,39 +7943,51 @@ export default function App() {
               </div>
             )}
 
-            {isOnline && showQueueRecoveryBanner && offlineQueue.length > 0 && (
-              <div className="py-2 flex items-center justify-between gap-2 text-xs animate-fadeIn">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <Wifi className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-                  <span className="text-[var(--text-primary)] tabular-nums truncate">
-                    {locale === 'en'
-                      ? `Drafts ${offlineQueue.length} · Back Online`
-                      : `임시 보관 ${offlineQueue.length}건 · 연결 복구됨`}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('queue');
-                      setShowQueueRecoveryBanner(false);
-                    }}
-                    className="text-xs text-[var(--accent)] hover:opacity-80 transition whitespace-nowrap"
-                  >
-                    {t(locale, 'openQueueBtn')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowQueueRecoveryBanner(false)}
-                    className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition"
-                    title={t(locale, 'closeBtn')}
-                    aria-label={t(locale, 'closeBtn')}
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            )}
+            {isOnline &&
+              showQueueRecoveryBanner &&
+              offlineQueue.some((i) => !i.analyzed) &&
+              (() => {
+                const pendingCount = offlineQueue.filter((i) => !i.analyzed).length;
+                return (
+                  <div className="py-2 flex items-center justify-between gap-2 text-xs animate-fadeIn">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <Wifi className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                      <span
+                        className="text-[var(--text-primary)] tabular-nums truncate"
+                        style={{ fontWeight: 400 }}
+                      >
+                        {batchAnalyzing && batchProgress
+                          ? `${t(locale, 'queueBatchScanningLabel')} (${batchProgress.current} / ${batchProgress.total})`
+                          : locale === 'en'
+                          ? `Pending photos ${pendingCount} · Back online`
+                          : `대기 중인 사진 ${pendingCount}장 · 온라인 복귀 완료`}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={batchAnalyzing}
+                        onClick={handleBatchAnalyzeQueue}
+                        className="px-2 py-0.5 rounded border border-[var(--accent)] text-[11px] text-[var(--accent)] hover:opacity-80 disabled:opacity-50 transition whitespace-nowrap"
+                        style={{ fontWeight: 500 }}
+                      >
+                        {batchAnalyzing && batchProgress
+                          ? `${batchProgress.current}/${batchProgress.total}`
+                          : t(locale, 'queueBatchScanBtn')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowQueueRecoveryBanner(false)}
+                        className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition"
+                        title={t(locale, 'closeBtn')}
+                        aria-label={t(locale, 'closeBtn')}
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
           </div>
         </div>
       )}
