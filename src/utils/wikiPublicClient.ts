@@ -20,11 +20,33 @@ export interface PublicWikiSummary {
   pageUrl?: string | null;
   lang: 'ko' | 'en';
   sourceCredit: 'Wikimedia/Wikipedia';
+  imageSource?: 'wikipedia' | 'wikimedia_commons';
+  imageAttribution?: string | null;
   cachedAt: number;
 }
 
+export interface CommonsPhotoResult {
+  url: string;
+  source: 'wikimedia_commons';
+  artist?: string | null;
+  license?: string | null;
+  creditText: string;
+  cachedAt: number;
+}
+
+export interface ResolvedSpeciesPhoto {
+  url: string;
+  source: 'local' | 'wikipedia' | 'wikimedia_commons';
+  artist?: string | null;
+  license?: string | null;
+  creditText?: string | null;
+  fromCache: boolean;
+}
+
 const WIKI_CACHE_STORAGE_KEY = 'sanyachae_wiki_cache_v1';
+const COMMONS_MEDIA_CACHE_KEY = 'sanyachae_commons_media_cache_v1';
 export const MAX_WIKI_CACHE_ENTRIES = 50;
+export const MAX_COMMONS_CACHE_ENTRIES = 80;
 
 interface WikiCacheEntry {
   key: string;
@@ -32,8 +54,58 @@ interface WikiCacheEntry {
   cachedAt: number;
 }
 
+interface CommonsCacheEntry {
+  key: string;
+  data: CommonsPhotoResult;
+  cachedAt: number;
+}
+
 function normalizeWikiKey(query: string, lang: 'ko' | 'en'): string {
   return `${lang}::${query.trim().toLowerCase().replace(/\s+/g, ' ')}`;
+}
+
+function normalizeCommonsKey(query: string): string {
+  return query.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function readCommonsCache(): CommonsCacheEntry[] {
+  try {
+    const raw = localStorage.getItem(COMMONS_MEDIA_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCommonsCache(entries: CommonsCacheEntry[]): void {
+  try {
+    localStorage.setItem(
+      COMMONS_MEDIA_CACHE_KEY,
+      JSON.stringify(entries.slice(0, MAX_COMMONS_CACHE_ENTRIES))
+    );
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
+}
+
+export function getCachedCommonsPhoto(query: string): CommonsPhotoResult | null {
+  const key = normalizeCommonsKey(query);
+  if (!key) return null;
+  const found = readCommonsCache().find((e) => e.key === key);
+  return found?.data || null;
+}
+
+function saveCachedCommonsPhoto(query: string, data: CommonsPhotoResult): void {
+  const key = normalizeCommonsKey(query);
+  if (!key) return;
+  const existing = readCommonsCache().filter((e) => e.key !== key);
+  const next: CommonsCacheEntry[] = [{ key, data, cachedAt: Date.now() }, ...existing].slice(
+    0,
+    MAX_COMMONS_CACHE_ENTRIES
+  );
+  writeCommonsCache(next);
 }
 
 function readWikiCache(): WikiCacheEntry[] {
@@ -77,9 +149,181 @@ function saveCachedWikiSummary(query: string, lang: 'ko' | 'en', data: PublicWik
 export function clearWikiCache(): void {
   try {
     localStorage.removeItem(WIKI_CACHE_STORAGE_KEY);
+    localStorage.removeItem(COMMONS_MEDIA_CACHE_KEY);
   } catch {
     // ignore
   }
+}
+
+function stripHtmlText(raw: unknown, maxLen: number): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return null;
+  return cleaned.length > maxLen ? `${cleaned.slice(0, maxLen - 1).trim()}…` : cleaned;
+}
+
+function isUsableBotanicalPhotoCandidate(title: string, url: string): boolean {
+  const lowerTitle = (title || '').toLowerCase();
+  const lowerUrl = (url || '').toLowerCase();
+  if (!lowerUrl.startsWith('http://') && !lowerUrl.startsWith('https://')) return false;
+
+  // Reject vector/document/video/audio files
+  if (/\.(svg|pdf|ogv|ogg|webm|mp4|mp3|wav|flac|djvu)(\?|$)/i.test(lowerTitle)) return false;
+  if (/\.(svg|pdf|ogv|ogg|webm|mp4|mp3|wav|flac|djvu)(\?|$)/i.test(lowerUrl)) return false;
+
+  // Reject obvious non-botanical diagrams, maps, icons, logos, portraits
+  const blockedTokens = [
+    'commons-logo',
+    'wiki_logo',
+    'flag_of_',
+    'coat_of_arms',
+    'distribution_map',
+    'range_map',
+    'location_map',
+    'blank_map',
+    'icon_',
+    'pictogram',
+    'signature',
+    'barcode',
+  ];
+  for (const tok of blockedTokens) {
+    if (lowerTitle.includes(tok) || lowerUrl.includes(tok)) return false;
+  }
+
+  return true;
+}
+
+async function queryCommonsActionApi(
+  searchTerm: string,
+  timeoutMs = 7000
+): Promise<CommonsPhotoResult | null> {
+  const cleanTerm = searchTerm.trim();
+  if (!cleanTerm) return null;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const apiUrl =
+      'https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrlimit=3&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=640&format=json&origin=*&gsrsearch=' +
+      encodeURIComponent(cleanTerm);
+
+    const res = await fetch(apiUrl, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const pagesObj = data?.query?.pages;
+    if (!pagesObj || typeof pagesObj !== 'object') return null;
+
+    const pages = Object.values(pagesObj) as any[];
+    // Prefer search order (`index` field returned by MediaWiki generator=search)
+    pages.sort((a, b) => (a?.index ?? 999) - (b?.index ?? 999));
+
+    for (const page of pages) {
+      const info = Array.isArray(page?.imageinfo) ? page.imageinfo[0] : null;
+      if (!info) continue;
+      const thumbUrl = typeof info.thumburl === 'string' && info.thumburl ? info.thumburl : null;
+      const directUrl = typeof info.url === 'string' && info.url ? info.url : null;
+      const chosenUrl = thumbUrl || directUrl;
+      if (!chosenUrl) continue;
+
+      const pageTitle = String(page?.title || '');
+      if (!isUsableBotanicalPhotoCandidate(pageTitle, chosenUrl)) continue;
+
+      const ext = info.extmetadata || {};
+      const artist = stripHtmlText(ext?.Artist?.value, 36);
+      const license = stripHtmlText(ext?.LicenseShortName?.value, 24);
+      const creditParts = [artist, license].filter(Boolean);
+      const creditText =
+        creditParts.length > 0 ? creditParts.join(' · ') : 'Wikimedia Commons';
+
+      return {
+        url: chosenUrl,
+        source: 'wikimedia_commons',
+        artist,
+        license,
+        creditText,
+        cachedAt: Date.now(),
+      };
+    }
+
+    return null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Direct Wikimedia Commons Action API fallback (zero API key).
+ * Always prioritizes `scientificName` first, falling back to `wikiQueryEn` / `wikiQueryKo` / `commonName`
+ * only when scientificName is absent or yields no usable photo.
+ * Results + attribution metadata are cached in localStorage (`sanyachae_commons_media_cache_v1`).
+ */
+export async function fetchWikimediaCommonsPhoto(params: {
+  scientificName?: string | null;
+  wikiQueryEn?: string | null;
+  wikiQueryKo?: string | null;
+  commonName?: string | null;
+  bypassCache?: boolean;
+}): Promise<{ photo: CommonsPhotoResult; fromCache: boolean } | null> {
+  const cleanSci = (params.scientificName || '')
+    .replace(/\([^)]*\)/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const cleanEn = (params.wikiQueryEn || '').replace(/_/g, ' ').trim();
+  const cleanKo = (params.wikiQueryKo || '').replace(/_/g, ' ').trim();
+  const cleanCommon = (params.commonName || '').replace(/\([^)]*\)/g, '').trim();
+
+  // Deduplicated priority list: scientificName ALWAYS first
+  const candidates: string[] = [];
+  for (const raw of [cleanSci, cleanEn, cleanKo, cleanCommon]) {
+    if (!raw) continue;
+    const norm = normalizeCommonsKey(raw);
+    if (!candidates.some((c) => normalizeCommonsKey(c) === norm)) {
+      candidates.push(raw);
+    }
+  }
+
+  if (candidates.length === 0) return null;
+
+  if (!params.bypassCache) {
+    for (const key of candidates) {
+      const cached = getCachedCommonsPhoto(key);
+      if (cached?.url) {
+        return { photo: cached, fromCache: true };
+      }
+    }
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return null;
+  }
+
+  const primaryKey = candidates[0];
+  for (const term of candidates) {
+    const hit = await queryCommonsActionApi(term);
+    if (hit) {
+      saveCachedCommonsPhoto(primaryKey, hit);
+      if (normalizeCommonsKey(term) !== normalizeCommonsKey(primaryKey)) {
+        saveCachedCommonsPhoto(term, hit);
+      }
+      return { photo: hit, fromCache: false };
+    }
+  }
+
+  return null;
 }
 
 function isNonBotanicalNoise(title: string, extract: string): boolean {
@@ -238,11 +482,108 @@ export async function fetchPublicWikiSummary(
   }
 
   if (result) {
+    // If Wikipedia REST summary has no thumbnail, fall back directly to Wikimedia Commons Action API
+    if (!result.thumbnailUrl) {
+      const commonsHit = await fetchWikimediaCommonsPhoto({
+        scientificName: cleanSci || undefined,
+        wikiQueryEn: primaryLang === 'en' ? trimmed : options?.fallbackQuery,
+        wikiQueryKo: primaryLang === 'ko' ? trimmed : undefined,
+        bypassCache: options?.bypassCache,
+      });
+      if (commonsHit?.photo?.url) {
+        result = {
+          ...result,
+          thumbnailUrl: commonsHit.photo.url,
+          imageSource: 'wikimedia_commons',
+          imageAttribution: commonsHit.photo.creditText,
+        };
+      }
+    } else if (!result.imageSource) {
+      result = {
+        ...result,
+        imageSource: 'wikipedia',
+      };
+    }
+
     saveCachedWikiSummary(cacheLookupKey, primaryLang, result);
     if (trimmed && trimmed !== cacheLookupKey) {
       saveCachedWikiSummary(trimmed, primaryLang, result);
     }
     return { summary: result, fromCache: false };
+  }
+
+  return null;
+}
+
+/**
+ * Unified 3-stage free photo resolver:
+ *   1. Local image URL (`localImageUrl`)
+ *   2. Wikipedia REST API (`page/summary` thumbnail, prioritizing `scientificName`)
+ *   3. Wikimedia Commons Action API (`generator=search`, prioritizing `scientificName`)
+ *
+ * Returns null safely when offline or when no photo is found so the caller can render the SVG fallback.
+ */
+export async function resolveSpeciesReferencePhoto(params: {
+  localImageUrl?: string | null;
+  scientificName?: string | null;
+  wikiQueryEn?: string | null;
+  wikiQueryKo?: string | null;
+  commonName?: string | null;
+  locale: ResolvedLocale;
+  bypassCache?: boolean;
+}): Promise<ResolvedSpeciesPhoto | null> {
+  if (params.localImageUrl && params.localImageUrl.trim()) {
+    return {
+      url: params.localImageUrl.trim(),
+      source: 'local',
+      fromCache: true,
+    };
+  }
+
+  const primaryQuery =
+    params.locale === 'en'
+      ? params.wikiQueryEn || params.commonName || params.wikiQueryKo || ''
+      : params.wikiQueryKo || params.commonName || params.wikiQueryEn || '';
+
+  const fallbackQuery =
+    params.locale === 'en'
+      ? params.commonName || params.scientificName || undefined
+      : params.wikiQueryEn || params.commonName || params.scientificName || undefined;
+
+  // Stage 2: Wikipedia REST API (which also checks its cache and Commons fallback if summary exists)
+  if (primaryQuery || params.scientificName) {
+    const wikiHit = await fetchPublicWikiSummary(primaryQuery, params.locale, {
+      scientificName: params.scientificName || undefined,
+      fallbackQuery,
+      bypassCache: params.bypassCache,
+    });
+    if (wikiHit?.summary?.thumbnailUrl) {
+      return {
+        url: wikiHit.summary.thumbnailUrl,
+        source: wikiHit.summary.imageSource || 'wikipedia',
+        creditText: wikiHit.summary.imageAttribution || null,
+        fromCache: wikiHit.fromCache,
+      };
+    }
+  }
+
+  // Stage 3: Direct Wikimedia Commons Action API fallback (scientificName first, then common/wiki names)
+  const commonsHit = await fetchWikimediaCommonsPhoto({
+    scientificName: params.scientificName,
+    wikiQueryEn: params.wikiQueryEn,
+    wikiQueryKo: params.wikiQueryKo,
+    commonName: params.commonName,
+    bypassCache: params.bypassCache,
+  });
+  if (commonsHit?.photo?.url) {
+    return {
+      url: commonsHit.photo.url,
+      source: 'wikimedia_commons',
+      artist: commonsHit.photo.artist,
+      license: commonsHit.photo.license,
+      creditText: commonsHit.photo.creditText,
+      fromCache: commonsHit.fromCache,
+    };
   }
 
   return null;

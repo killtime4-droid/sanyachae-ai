@@ -104,8 +104,10 @@ import {
 } from './data/speciesDb.ts';
 import {
   fetchPublicWikiSummary,
+  resolveSpeciesReferencePhoto,
   clearWikiCache,
   type PublicWikiSummary,
+  type ResolvedSpeciesPhoto,
 } from './utils/wikiPublicClient.ts';
 import {
   autoTranslateResultToEnglish,
@@ -1448,6 +1450,8 @@ interface WikiImageProps {
   compact?: boolean;
   preferredImageUrl?: string | null;
   wikiQuery?: string | null;
+  wikiQueryEn?: string | null;
+  wikiQueryKo?: string | null;
   locale?: ResolvedLocale;
 }
 
@@ -1461,9 +1465,15 @@ const WikiReferenceImage: React.FC<WikiImageProps> = ({
   compact = false,
   preferredImageUrl,
   wikiQuery,
+  wikiQueryEn,
+  wikiQueryKo,
   locale = 'ko',
 }) => {
   const [imageUrl, setImageUrl] = useState<string | null>(preferredImageUrl || null);
+  const [photoMeta, setPhotoMeta] = useState<Pick<
+    ResolvedSpeciesPhoto,
+    'source' | 'creditText'
+  > | null>(preferredImageUrl ? { source: 'local', creditText: null } : null);
   const [loading, setLoading] = useState<boolean>(!preferredImageUrl);
   const openLightbox = React.useContext(ImageLightboxContext);
   const en = locale === 'en';
@@ -1472,6 +1482,7 @@ const WikiReferenceImage: React.FC<WikiImageProps> = ({
     let isCancelled = false;
     if (preferredImageUrl) {
       setImageUrl(preferredImageUrl);
+      setPhotoMeta({ source: 'local', creditText: null });
       setLoading(false);
       return () => {
         isCancelled = true;
@@ -1479,30 +1490,50 @@ const WikiReferenceImage: React.FC<WikiImageProps> = ({
     }
 
     setLoading(true);
-    const lookupTitle = (wikiQuery || commonName || '').trim();
-    const resolveImage = async () => {
-      if (lookupTitle || scientificName) {
-        const wikiHit = await fetchPublicWikiSummary(lookupTitle, locale, {
-          scientificName: scientificName || undefined,
-          fallbackQuery: commonName || scientificName,
-        });
-        if (wikiHit?.summary?.thumbnailUrl) {
-          return wikiHit.summary.thumbnailUrl;
-        }
+    setPhotoMeta(null);
+    const resolvedQueryEn = (wikiQueryEn || (locale === 'en' ? wikiQuery : '') || '').trim();
+    const resolvedQueryKo = (wikiQueryKo || (locale === 'ko' ? wikiQuery : '') || '').trim();
+
+    const resolveImage = async (): Promise<{
+      url: string | null;
+      meta: Pick<ResolvedSpeciesPhoto, 'source' | 'creditText'> | null;
+    }> => {
+      const resolved = await resolveSpeciesReferencePhoto({
+        localImageUrl: preferredImageUrl,
+        scientificName: scientificName || undefined,
+        wikiQueryEn: resolvedQueryEn || undefined,
+        wikiQueryKo: resolvedQueryKo || undefined,
+        commonName: commonName || undefined,
+        locale,
+      });
+      if (resolved?.url) {
+        return {
+          url: resolved.url,
+          meta: { source: resolved.source, creditText: resolved.creditText || null },
+        };
       }
-      return fetchWikiImage(scientificName, commonName);
+      const fallbackUrl = await fetchWikiImage(scientificName, commonName);
+      if (fallbackUrl) {
+        return {
+          url: fallbackUrl,
+          meta: { source: 'wikipedia', creditText: null },
+        };
+      }
+      return { url: null, meta: null };
     };
 
     resolveImage()
-      .then((url) => {
+      .then(({ url, meta }) => {
         if (!isCancelled) {
           setImageUrl(url);
+          setPhotoMeta(meta);
           setLoading(false);
         }
       })
       .catch(() => {
         if (!isCancelled) {
           setImageUrl(null);
+          setPhotoMeta(null);
           setLoading(false);
         }
       });
@@ -1510,7 +1541,7 @@ const WikiReferenceImage: React.FC<WikiImageProps> = ({
     return () => {
       isCancelled = true;
     };
-  }, [scientificName, commonName, preferredImageUrl, wikiQuery, locale]);
+  }, [scientificName, commonName, preferredImageUrl, wikiQuery, wikiQueryEn, wikiQueryKo, locale]);
 
   const confStyle = confidence !== undefined ? getConfidenceStyle(confidence) : null;
   const heightClass = compact ? 'h-36 sm:h-44' : 'h-52 sm:h-64';
@@ -1599,65 +1630,88 @@ const WikiReferenceImage: React.FC<WikiImageProps> = ({
     );
   }
 
+  const resolvedSourceLabel =
+    photoMeta?.source === 'wikimedia_commons'
+      ? t(locale, 'sourceWikimediaCommons')
+      : photoMeta?.source === 'local'
+      ? t(locale, 'sourceLocalPhoto')
+      : t(locale, 'sourceWikipedia');
+
+  const lightboxCaption = photoMeta?.creditText
+    ? `${title} · ${t(locale, 'rcSourceLabel')}: ${photoMeta.creditText}`
+    : title;
+
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={() =>
-        openLightbox?.({
-          src: imageUrl,
-          alt: title,
-          caption: title,
-          badge: badgeTitle || 'Wikimedia/Wikipedia',
-        })
-      }
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
+    <div className="w-full flex flex-col gap-1">
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() =>
           openLightbox?.({
             src: imageUrl,
             alt: title,
-            caption: title,
-            badge: badgeTitle || 'Wikimedia/Wikipedia',
-          });
+            caption: lightboxCaption,
+            badge: badgeTitle || resolvedSourceLabel,
+          })
         }
-      }}
-      title={en ? 'Tap to enlarge' : '클릭하여 크게 보기'}
-      className={`relative w-full rounded-xl overflow-hidden bg-black/50 border cursor-zoom-in ${
-        accent === 'rose' ? 'border-rose-500/35' : 'border-[var(--border)]'
-      } group transition-colors`}
-    >
-      <img
-        src={imageUrl}
-        alt={title}
-        className={`w-full ${heightClass} object-cover group-hover:scale-[1.02] transition-transform duration-300`}
-        loading="lazy"
-        onError={() => setImageUrl(null)}
-      />
-      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-black/35 pointer-events-none" />
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openLightbox?.({
+              src: imageUrl,
+              alt: title,
+              caption: lightboxCaption,
+              badge: badgeTitle || resolvedSourceLabel,
+            });
+          }
+        }}
+        title={t(locale, 'rcTapToEnlarge')}
+        className={`relative w-full rounded-xl overflow-hidden bg-black/50 border cursor-zoom-in ${
+          accent === 'rose' ? 'border-rose-500/35' : 'border-[var(--border)]'
+        } group transition-colors`}
+      >
+        <img
+          src={imageUrl}
+          alt={title}
+          className={`w-full ${heightClass} object-cover group-hover:scale-[1.02] transition-transform duration-300`}
+          loading="lazy"
+          onError={() => {
+            setImageUrl(null);
+            setPhotoMeta(null);
+          }}
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-black/35 pointer-events-none" />
 
-      {/* Top Source Badge */}
-      <div className="absolute top-2 left-2 flex items-center gap-1.5 bg-black/70 px-2 py-0.5 rounded border border-white/15 text-[10px] text-slate-200 font-normal">
-        <BookOpen className="w-3 h-3 text-[#1699B8]" />
-        <span className="truncate max-w-[160px]">{badgeTitle || 'Wikimedia/Wikipedia'}</span>
+        {/* Top Source Badge */}
+        <div className="absolute top-2 left-2 flex items-center gap-1.5 bg-black/70 px-2 py-0.5 rounded border border-white/15 text-[10px] text-slate-200 font-normal">
+          <BookOpen className="w-3 h-3 text-[#1699B8] shrink-0" />
+          <span className="truncate max-w-[140px]">{badgeTitle || resolvedSourceLabel}</span>
+        </div>
+
+        {/* Top Right Confidence Badge (if confidence passed) */}
+        {confStyle && !compact && (
+          <div className="absolute top-2 right-2 flex items-center gap-1 bg-black/70 px-2 py-0.5 rounded border border-white/15 text-[11px] tabular-nums font-normal">
+            <span className={confStyle.textColor}>
+              {en ? `Match ${confidence}%` : `일치도 ${confidence}%`}
+            </span>
+          </div>
+        )}
+
+        {/* Bottom Title & Source Attribution */}
+        <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between gap-2 text-xs text-slate-200">
+          <span className="font-normal text-white truncate text-[11px]">{title}</span>
+          <span className="text-[10px] text-slate-200 bg-black/65 px-1.5 py-0.5 rounded border border-white/15 shrink-0">
+            {resolvedSourceLabel}
+          </span>
+        </div>
       </div>
-
-      {/* Top Right Confidence Badge (if confidence passed) */}
-      {confStyle && !compact && (
-        <div className="absolute top-2 right-2 flex items-center gap-1 bg-black/70 px-2 py-0.5 rounded border border-white/15 text-[11px] tabular-nums font-normal">
-          <span className={confStyle.textColor}>
-            {en ? `Match ${confidence}%` : `일치도 ${confidence}%`}
+      {photoMeta?.creditText && (
+        <div className="px-1.5 flex items-center justify-between gap-2 text-[10px] font-normal text-slate-400">
+          <span className="truncate">
+            {t(locale, 'rcSourceLabel')}: {photoMeta.creditText}
           </span>
         </div>
       )}
-
-      {/* Bottom Title & Wikimedia/Wikipedia Attribution */}
-      <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between gap-2 text-xs text-slate-200">
-        <span className="font-normal text-white truncate text-[11px]">{title}</span>
-        <span className="text-[10px] text-slate-200 bg-black/65 px-1.5 py-0.5 rounded border border-white/15 shrink-0">
-          Wikimedia/Wikipedia
-        </span>
-      </div>
     </div>
   );
 };
@@ -1727,6 +1781,7 @@ const ResultCardView: React.FC<ResultCardProps> = ({
   locale = 'ko'
 }) => {
   const en = locale === 'en';
+  const openLightbox = React.useContext(ImageLightboxContext);
   const [translatedResData, setTranslatedResData] = useState<WildEdibleResult | null>(null);
   const [isAutoTranslatingEn, setIsAutoTranslatingEn] = useState<boolean>(false);
 
@@ -2909,40 +2964,181 @@ const ResultCardView: React.FC<ResultCardProps> = ({
         </span>
       </div>
 
-      {/* Top Reference Image */}
+      {/* Top Reference Image / Side-by-Side Scan Comparison */}
       {isSearchTab ? (
         <WikiReferenceImage
           scientificName={resData.scientific_name}
           commonName={resData.name}
           title={resData.scientific_name ? `${resData.name} (${resData.scientific_name})` : resData.name}
-          badgeTitle={en ? 'Wikimedia/Wikipedia Reference' : '위키백과·위키미디어 대표 표본'}
+          badgeTitle={t(locale, 'rcReferencePhoto')}
           accent="emerald"
           confidence={resData.confidence}
           preferredImageUrl={resData.image_url}
           wikiQuery={resData.wiki_query}
           locale={locale}
         />
-      ) : (
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between text-xs text-slate-400 px-1">
-            <span className="flex items-center gap-1.5 text-[#1699B8] font-normal">
-              <BookOpen className="w-3.5 h-3.5" /> {en ? 'Standard Field Reference (Wikimedia)' : '도감 표준 표본 사진 (위키미디어)'}
-            </span>
-            <span>{en ? 'Compare with your photo' : '촬영 사진과 비교해보세요'}</span>
+      ) : (() => {
+        const effectiveToxicName = toxicName || matchedToxicDisplayLabel || null;
+        const effectiveToxicSci =
+          toxicScientificName || localToxicCrossMatch?.toxicScientificName || undefined;
+        const toxicDistinguishNote = localToxicCrossMatch
+          ? en
+            ? localToxicCrossMatch.toxicDistinguishEn
+            : localToxicCrossMatch.toxicDistinguishKo
+          : null;
+        const localSelfEntry = findLocalSpeciesMatch(resData.scientific_name || resData.name || '');
+
+        return (
+          <div className="bg-[#161D26] border border-white/[0.08] rounded-2xl p-3.5 flex flex-col gap-3">
+            {/* Section Header with 1px divider */}
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/[0.08]">
+              <span className="flex items-center gap-1.5 text-xs font-medium text-slate-100">
+                <Columns2 className="w-3.5 h-3.5 text-[#1699B8] shrink-0" />
+                <span>{t(locale, 'rcScanCompareTitle')}</span>
+              </span>
+              <span className="text-[11px] font-normal text-slate-400 shrink-0">
+                {t(locale, 'rcScanCompareSub')}
+              </span>
+            </div>
+
+            {primaryPhotoUrl ? (
+              <div className="grid grid-cols-2 gap-2.5">
+                {/* Left: User's Captured Photo */}
+                <div className="flex flex-col gap-1.5 bg-[#0F141B]/60 p-2 rounded-xl border border-white/[0.08]">
+                  <div className="flex items-center justify-between gap-1 text-[11px]">
+                    <span className="font-medium text-slate-200 truncate">
+                      {t(locale, 'rcCapturedPhoto')}
+                    </span>
+                    <span className="text-[10px] font-normal text-slate-400 shrink-0">
+                      {t(locale, 'tabCapture')}
+                    </span>
+                  </div>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() =>
+                      openLightbox?.({
+                        src: primaryPhotoUrl,
+                        alt: t(locale, 'rcCapturedPhoto'),
+                        caption: resData.name,
+                        badge: t(locale, 'rcCapturedPhoto'),
+                      })
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        openLightbox?.({
+                          src: primaryPhotoUrl,
+                          alt: t(locale, 'rcCapturedPhoto'),
+                          caption: resData.name,
+                          badge: t(locale, 'rcCapturedPhoto'),
+                        });
+                      }
+                    }}
+                    title={t(locale, 'rcTapToEnlarge')}
+                    className="relative w-full rounded-xl overflow-hidden bg-black/50 border border-white/[0.08] cursor-zoom-in group"
+                  >
+                    <img
+                      src={primaryPhotoUrl}
+                      alt={t(locale, 'rcCapturedPhoto')}
+                      className="w-full h-36 sm:h-44 object-cover group-hover:scale-[1.02] transition-transform duration-300"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent pointer-events-none" />
+                    <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between gap-1 text-[10px] text-slate-200">
+                      <span className="truncate font-normal text-white">{resData.name}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right: Auto-Resolved Free Reference Photo (Local -> Wikipedia -> Wikimedia Commons) */}
+                <div className="flex flex-col gap-1.5 bg-[#0F141B]/60 p-2 rounded-xl border border-[#1699B8]/30">
+                  <div className="flex items-center justify-between gap-1 text-[11px]">
+                    <span className="font-medium text-[#1699B8] truncate">
+                      {t(locale, 'rcReferencePhoto')}
+                    </span>
+                    <span className="text-[10px] font-normal text-slate-400 truncate max-w-[85px]">
+                      {resData.scientific_name || resData.name}
+                    </span>
+                  </div>
+                  <WikiReferenceImage
+                    scientificName={resData.scientific_name || localSelfEntry?.scientificName}
+                    commonName={resData.name}
+                    title={resData.name}
+                    badgeTitle={t(locale, 'rcReferencePhoto')}
+                    accent="emerald"
+                    compact={true}
+                    preferredImageUrl={resData.image_url || localSelfEntry?.imageUrl}
+                    wikiQuery={resData.wiki_query}
+                    wikiQueryEn={localSelfEntry?.wikiQueryEn}
+                    wikiQueryKo={localSelfEntry?.wikiQueryKo}
+                    locale={locale}
+                  />
+                </div>
+              </div>
+            ) : (
+              <WikiReferenceImage
+                scientificName={resData.scientific_name || localSelfEntry?.scientificName}
+                commonName={resData.name}
+                title={resData.scientific_name ? `${resData.name} (${resData.scientific_name})` : resData.name}
+                badgeTitle={t(locale, 'rcReferencePhoto')}
+                accent="emerald"
+                confidence={resData.confidence}
+                preferredImageUrl={resData.image_url || localSelfEntry?.imageUrl}
+                wikiQuery={resData.wiki_query}
+                wikiQueryEn={localSelfEntry?.wikiQueryEn}
+                wikiQueryKo={localSelfEntry?.wikiQueryKo}
+                locale={locale}
+              />
+            )}
+
+            <p className="text-[11px] font-normal text-slate-400 px-0.5">
+              {t(locale, 'rcCompareWithPhotoHint')}
+            </p>
+
+            {/* Connected Toxic Look-alike Reference Photo (when local DB or AI flags a toxic look-alike) */}
+            {effectiveToxicName && !localToxicCrossMatch?.isDirectToxic && (
+              <div className="pt-2.5 border-t border-white/[0.08] flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                    <span className="text-xs font-medium text-rose-200 truncate">
+                      {t(locale, 'rcToxicLookalikePhotoTitle')} · {effectiveToxicName}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onCandidateClick(effectiveToxicName)}
+                    className="text-[10px] px-2 py-0.5 rounded border border-rose-500/35 text-rose-200 hover:bg-rose-500/15 font-normal shrink-0 transition"
+                  >
+                    {t(locale, 'rcViewGuideLink')}
+                  </button>
+                </div>
+                <WikiReferenceImage
+                  scientificName={effectiveToxicSci}
+                  commonName={effectiveToxicName}
+                  title={
+                    effectiveToxicSci
+                      ? `${effectiveToxicName} (${effectiveToxicSci})`
+                      : effectiveToxicName
+                  }
+                  badgeTitle={t(locale, 'rcToxicBadge')}
+                  accent="rose"
+                  compact={true}
+                  preferredImageUrl={localToxicCrossMatch?.toxicImageUrl}
+                  wikiQueryEn={localToxicCrossMatch?.toxicWikiQueryEn}
+                  wikiQueryKo={localToxicCrossMatch?.toxicWikiQueryKo}
+                  locale={locale}
+                />
+                {toxicDistinguishNote && (
+                  <p className="text-[11px] font-normal text-rose-200/85 leading-relaxed px-2.5 py-2 rounded-lg bg-[#0F141B]/60 border border-rose-500/20">
+                    {toxicDistinguishNote}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
-          <WikiReferenceImage
-            scientificName={resData.scientific_name}
-            commonName={resData.name}
-            title={resData.scientific_name ? `${resData.name} (${resData.scientific_name})` : resData.name}
-            badgeTitle={en ? 'Wikimedia/Wikipedia Reference' : '도감 표준 표본 사진'}
-            accent="emerald"
-            confidence={resData.confidence}
-            preferredImageUrl={resData.image_url}
-            wikiQuery={resData.wiki_query}
-            locale={locale}
-          />
-        </div>
-      )}
+        );
+      })()}
 
       {/* Top Summary Card with Visual Confidence Gauge Bar */}
       <div className="bg-[#161D26] border border-white/[0.08] rounded-2xl p-5 flex flex-col gap-4 relative overflow-hidden">
@@ -4107,12 +4303,17 @@ const ResultCardView: React.FC<ResultCardProps> = ({
                         </button>
                       </div>
                       <WikiReferenceImage
-                        scientificName={toxicScientificName || undefined}
+                        scientificName={
+                          toxicScientificName || localToxicCrossMatch?.toxicScientificName || undefined
+                        }
                         commonName={toxicName}
                         title={toxicName}
                         badgeTitle={t(locale, 'rcToxicBadge')}
                         accent="rose"
                         compact={true}
+                        preferredImageUrl={localToxicCrossMatch?.toxicImageUrl}
+                        wikiQueryEn={localToxicCrossMatch?.toxicWikiQueryEn}
+                        wikiQueryKo={localToxicCrossMatch?.toxicWikiQueryKo}
                         locale={locale}
                       />
                     </div>
@@ -5932,17 +6133,36 @@ export default function App() {
       });
       const modeLabel =
         CAPTURE_GUIDE_MODES.find((m) => m.id === captureGuideMode)?.label || '산나물';
-      const localSpeciesMatch = findLocalSpeciesMatch(data.name || '');
+      const localSpeciesMatch =
+        findLocalSpeciesMatch(data.scientific_name || '') ||
+        findLocalSpeciesMatch(data.name || '');
+      const localToxicCross = findLocalToxicCrossMatch([
+        data.name,
+        data.scientific_name,
+        data.similar_toxic_name,
+        data.similar_toxic_warning,
+        data.companion_toxic_warning,
+      ]);
       const enrichedData: WildEdibleResult = {
         ...data,
         data_source: 'ai_scan',
         ...(localSpeciesMatch
           ? {
+              scientific_name: data.scientific_name || localSpeciesMatch.scientificName,
               wiki_query:
                 locale === 'en'
                   ? localSpeciesMatch.wikiQueryEn
                   : localSpeciesMatch.wikiQueryKo,
               ...(localSpeciesMatch.imageUrl ? { image_url: localSpeciesMatch.imageUrl } : {}),
+            }
+          : {}),
+        ...(localToxicCross
+          ? {
+              similar_toxic_name:
+                data.similar_toxic_name ||
+                (locale === 'en' ? localToxicCross.toxicNameEn : localToxicCross.toxicNameKo),
+              similar_toxic_scientific_name:
+                data.similar_toxic_scientific_name || localToxicCross.toxicScientificName,
             }
           : {}),
         capture_mode: modeLabel,
@@ -5965,6 +6185,37 @@ export default function App() {
       triggerSafetyHaptic(enrichedData.status);
       saveToEncyclopedia(enrichedData, { confirmDuplicateToday: true });
       refreshEncyclopedia();
+
+      // Opportunistically resolve free reference photo (Local -> Wikipedia -> Wikimedia Commons)
+      if (!enrichedData.image_url && !(typeof navigator !== 'undefined' && navigator.onLine === false)) {
+        resolveSpeciesReferencePhoto({
+          localImageUrl: localSpeciesMatch?.imageUrl,
+          scientificName: enrichedData.scientific_name || localSpeciesMatch?.scientificName,
+          wikiQueryEn: localSpeciesMatch?.wikiQueryEn,
+          wikiQueryKo: localSpeciesMatch?.wikiQueryKo,
+          commonName: enrichedData.name,
+          locale,
+        })
+          .then((resolvedPhoto) => {
+            if (!resolvedPhoto?.url) return;
+            setPhotoResult((prev) =>
+              prev && prev.name === enrichedData.name
+                ? {
+                    ...prev,
+                    image_url: resolvedPhoto.url,
+                    image_credit:
+                      resolvedPhoto.creditText ||
+                      (resolvedPhoto.source === 'wikimedia_commons'
+                        ? 'Wikimedia Commons'
+                        : 'Wikimedia/Wikipedia'),
+                  }
+                : prev
+            );
+          })
+          .catch(() => {
+            // Safe fallback to existing 3-color SVG placeholder
+          });
+      }
     } catch (err: any) {
       const msg = err?.message || '서버 통신 중 오류가 발생했습니다.';
       const isTimeoutErr = Boolean(err?.isTimeout || msg.includes(WEAK_SIGNAL_TIMEOUT_MESSAGE));
@@ -6300,23 +6551,29 @@ export default function App() {
         triggerSafetyHaptic(localResult.status);
         showToast(t(locale, 'toastLocalDbHit'));
 
-        // Opportunistically fetch free Wikipedia thumbnail if online & not already set
+        // Opportunistically fetch free reference photo (Local -> Wikipedia -> Wikimedia Commons)
         // Prioritizes scientificName first to avoid homonym mismatches
         if (!isOfflineNow && !localResult.image_url) {
-          const wikiTitle = locale === 'en' ? localSpecies.wikiQueryEn : localSpecies.wikiQueryKo;
-          fetchPublicWikiSummary(wikiTitle, locale, {
+          resolveSpeciesReferencePhoto({
+            localImageUrl: localSpecies.imageUrl,
             scientificName: localSpecies.scientificName || undefined,
-            fallbackQuery: localSpecies.nameEn,
+            wikiQueryEn: localSpecies.wikiQueryEn,
+            wikiQueryKo: localSpecies.wikiQueryKo,
+            commonName: locale === 'en' ? localSpecies.nameEn : localSpecies.nameKo,
+            locale,
           })
-            .then((hit) => {
-              if (hit?.summary?.thumbnailUrl) {
+            .then((resolvedPhoto) => {
+              if (resolvedPhoto?.url) {
                 setSearchResult((prev) =>
                   prev && prev.name === localResult.name
                     ? {
                         ...prev,
-                        image_url: hit.summary.thumbnailUrl,
-                        image_credit: hit.summary.sourceCredit,
-                        wiki_page_url: hit.summary.pageUrl || null,
+                        image_url: resolvedPhoto.url,
+                        image_credit:
+                          resolvedPhoto.creditText ||
+                          (resolvedPhoto.source === 'wikimedia_commons'
+                            ? 'Wikimedia Commons'
+                            : 'Wikimedia/Wikipedia'),
                       }
                     : prev
                 );

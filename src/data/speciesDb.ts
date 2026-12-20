@@ -865,6 +865,12 @@ export interface LocalToxicCrossMatch {
   toxicNameKo: string;
   toxicNameEn: string;
   isDirectToxic: boolean;
+  toxicScientificName?: string;
+  toxicWikiQueryKo?: string;
+  toxicWikiQueryEn?: string;
+  toxicImageUrl?: string;
+  toxicDistinguishKo?: string;
+  toxicDistinguishEn?: string;
 }
 
 const TOXIC_ENTRIES = LOCAL_SPECIES_DB.filter((e) => e.safetyLevel === 'TOXIC');
@@ -909,6 +915,12 @@ export function findLocalToxicCrossMatch(
           toxicNameKo: toxic.nameKo,
           toxicNameEn: toxic.nameEn,
           isDirectToxic: true,
+          toxicScientificName: toxic.scientificName,
+          toxicWikiQueryKo: toxic.wikiQueryKo,
+          toxicWikiQueryEn: toxic.wikiQueryEn,
+          toxicImageUrl: toxic.imageUrl,
+          toxicDistinguishKo: toxic.distinguishKo,
+          toxicDistinguishEn: toxic.distinguishEn,
         };
       }
     }
@@ -925,6 +937,12 @@ export function findLocalToxicCrossMatch(
         toxicNameKo: matched.nameKo,
         toxicNameEn: matched.nameEn,
         isDirectToxic: true,
+        toxicScientificName: matched.scientificName,
+        toxicWikiQueryKo: matched.wikiQueryKo,
+        toxicWikiQueryEn: matched.wikiQueryEn,
+        toxicImageUrl: matched.imageUrl,
+        toxicDistinguishKo: matched.distinguishKo,
+        toxicDistinguishEn: matched.distinguishEn,
       };
     }
 
@@ -941,6 +959,12 @@ export function findLocalToxicCrossMatch(
           toxicNameKo: toxic.nameKo,
           toxicNameEn: toxic.nameEn,
           isDirectToxic: false,
+          toxicScientificName: toxic.scientificName,
+          toxicWikiQueryKo: toxic.wikiQueryKo,
+          toxicWikiQueryEn: toxic.wikiQueryEn,
+          toxicImageUrl: toxic.imageUrl,
+          toxicDistinguishKo: toxic.distinguishKo,
+          toxicDistinguishEn: toxic.distinguishEn,
         };
       }
     }

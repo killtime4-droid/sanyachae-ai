@@ -268,6 +268,17 @@ const KO_DICT = {
   rcEmergencyGuideBtn: '응급 대처 안내 (오프라인 119 · 수칙)',
   rcSaveConfirmTitle: '기록용 저장 안전 확인',
   rcSaveForRecordBtn: '기록용으로 저장',
+  rcReferencePhoto: '참고 사진',
+  rcCapturedPhoto: '촬영 사진',
+  rcScanCompareTitle: '촬영 사진 · 참고 사진 비교',
+  rcScanCompareSub: '육안 대조',
+  rcToxicLookalikePhotoTitle: '닮은 독초 비교 사진',
+  rcSourceLabel: '출처',
+  sourceWikimediaCommons: '위키미디어 공용',
+  sourceWikipedia: '위키백과',
+  sourceLocalPhoto: '로컬 표본',
+  rcTapToEnlarge: '클릭하여 크게 보기',
+  rcCompareWithPhotoHint: '촬영 사진과 형태·색상을 나란히 대조하세요',
 } as const;
 
 export type I18nKey = keyof typeof KO_DICT;
@@ -495,6 +506,17 @@ const EN_DICT: Record<I18nKey, string> = {
   rcEmergencyGuideBtn: 'Emergency Guide (Offline 119 · Steps)',
   rcSaveConfirmTitle: 'Safety Confirmation Before Saving',
   rcSaveForRecordBtn: 'Save for Record',
+  rcReferencePhoto: 'Reference Photo',
+  rcCapturedPhoto: 'Captured Photo',
+  rcScanCompareTitle: 'Captured vs. Reference Photo',
+  rcScanCompareSub: 'Visual Check',
+  rcToxicLookalikePhotoTitle: 'Toxic Look-alike Comparison',
+  rcSourceLabel: 'Source',
+  sourceWikimediaCommons: 'Wikimedia Commons',
+  sourceWikipedia: 'Wikipedia',
+  sourceLocalPhoto: 'Local Specimen',
+  rcTapToEnlarge: 'Tap to enlarge',
+  rcCompareWithPhotoHint: 'Compare shape and color side by side',
 };
 
 export function t(locale: ResolvedLocale, key: I18nKey): string {
