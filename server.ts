@@ -163,38 +163,113 @@ const reverifySchema: Schema = {
 function safeParseAiJson<T = any>(rawText: string): T {
   const trimmed = (rawText || '').replace(/^\uFEFF/, '').trim();
   if (!trimmed) {
-    throw new Error('AI 응답이 비어 있습니다.');
+    const err = new Error('AI 응답 형식을 해석하지 못했습니다. 사진과 태그는 그대로 유지되니 [다시 판별] 또는 [임시 보관함에 저장]을 이용해 주세요.') as Error & { errorCode?: string };
+    err.errorCode = 'json_parse';
+    throw err;
   }
 
-  const candidates: string[] = [trimmed];
+  const strippedFence = trimmed
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  const candidates: string[] = [];
+  const pushUnique = (val: string) => {
+    const v = val.trim();
+    if (v && !candidates.includes(v)) candidates.push(v);
+  };
+
+  pushUnique(strippedFence);
 
   const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fenceMatch && fenceMatch[1]) {
-    candidates.push(fenceMatch[1].trim());
+    pushUnique(fenceMatch[1]);
   }
 
-  const firstBrace = trimmed.indexOf('{');
-  const lastBrace = trimmed.lastIndexOf('}');
+  const firstBrace = strippedFence.indexOf('{');
+  const lastBrace = strippedFence.lastIndexOf('}');
   if (firstBrace !== -1 && lastBrace > firstBrace) {
-    candidates.push(trimmed.slice(firstBrace, lastBrace + 1).trim());
+    pushUnique(strippedFence.slice(firstBrace, lastBrace + 1));
+  }
+
+  const rawFirstBrace = trimmed.indexOf('{');
+  const rawLastBrace = trimmed.lastIndexOf('}');
+  if (rawFirstBrace !== -1 && rawLastBrace > rawFirstBrace) {
+    pushUnique(trimmed.slice(rawFirstBrace, rawLastBrace + 1));
   }
 
   for (const candidate of candidates) {
     try {
-      return JSON.parse(candidate) as T;
+      const parsed = JSON.parse(candidate);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as T;
+      }
     } catch {
       try {
         const sanitized = candidate.replace(/,\s*([}\]])/g, '$1');
-        return JSON.parse(sanitized) as T;
+        const parsed = JSON.parse(sanitized);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return parsed as T;
+        }
       } catch {
         // try next candidate
       }
     }
   }
 
-  throw new Error(
+  const err = new Error(
     'AI 응답 형식을 해석하지 못했습니다. 등록된 사진과 태그는 그대로 유지되니 [다시 판별] 또는 [임시 보관함에 저장]을 이용해 주세요.'
-  );
+  ) as Error & { errorCode?: string };
+  err.errorCode = 'json_parse';
+  throw err;
+}
+
+function normalizeServerWildEdibleResult(raw: any, isEnglish: boolean): Record<string, any> {
+  const obj = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const rawStatus = String(obj.status ?? obj.safetyLevel ?? '').trim().toUpperCase();
+  const status = rawStatus === 'EDIBLE' || rawStatus === 'CAUTION' || rawStatus === 'TOXIC' ? rawStatus : 'CAUTION';
+  const str = (v: unknown, fb = '') => (typeof v === 'string' && v.trim() ? v.trim() : fb);
+  const num = (v: unknown, fb = 0, min = 0, max = 100000) => {
+    const n = typeof v === 'number' ? v : Number(v);
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fb;
+  };
+  const detail = obj.detailed_info && typeof obj.detailed_info === 'object' ? obj.detailed_info : {};
+  const prep = obj.preparation && typeof obj.preparation === 'object' ? obj.preparation : {};
+  return {
+    ...obj,
+    name: str(obj.name, isEnglish ? 'Uncertain' : '판별 유보'),
+    scientific_name: str(obj.scientific_name, ''),
+    category: str(obj.category, isEnglish ? 'Wild Plant / Mushroom' : '산야채·버섯'),
+    status,
+    confidence: Math.round(num(obj.confidence, status === 'CAUTION' ? 0 : 50, 0, 100)),
+    basis: str(
+      obj.basis ?? obj.summary,
+      isEnglish
+        ? 'Unable to verify all morphological details from the photo. Please re-verify carefully.'
+        : '사진만으로 모든 형태 특징을 단정하기 어렵습니다. 실물 특징을 반드시 재확인하세요.'
+    ),
+    detailed_info: {
+      season: str(detail.season, '-'),
+      habitat: str(detail.habitat, '-'),
+      efficacy: str(detail.efficacy, '-'),
+      side_effects: str(detail.side_effects, '-'),
+      storage: str(detail.storage, '-'),
+    },
+    preparation: {
+      summary: str(prep.summary, '-'),
+      boiling_time_seconds: num(prep.boiling_time_seconds, 0, 0, 7200),
+      soaking_time_minutes: num(prep.soaking_time_minutes, 0, 0, 10080),
+      warnings: str(prep.warnings, ''),
+    },
+    verification_questions: Array.isArray(obj.verification_questions) ? obj.verification_questions : [],
+    related_candidates: Array.isArray(obj.related_candidates) ? obj.related_candidates : [],
+    disclaimer: str(
+      obj.disclaimer,
+      isEnglish
+        ? 'AI identification is for reference only. Verify with a qualified expert before consumption.'
+        : 'AI 판별 결과는 참고용이며 섭취 전 반드시 전문가의 확인을 거쳐야 합니다.'
+    ),
+  };
 }
 
 function getCurrentSeasonContext(): string {
@@ -294,7 +369,7 @@ async function startServer() {
         return res.status(400).json({ error: '최소 1장 이상의 사진 데이터가 필요합니다.' });
       }
       if (!ai) {
-        return res.status(500).json({ error: 'GEMINI_API_KEY is not configured.' });
+        return res.status(500).json({ error: 'GEMINI_API_KEY is not configured.', errorCode: 'api_key_missing' });
       }
 
       const sanitizedHabitats = Array.isArray(habitatTags)
@@ -396,18 +471,24 @@ async function startServer() {
         throw new Error('AI 응답이 비어있습니다.');
       }
 
-      const data = safeParseAiJson(text);
+      const data = normalizeServerWildEdibleResult(safeParseAiJson(text), isEnglish);
       res.json(data);
     } catch (error: any) {
       console.error('Identify error:', error);
       const errStr = String(error?.message || error);
+      if (error?.errorCode === 'json_parse' || errStr.includes('응답 형식을 해석하지 못했습니다')) {
+        return res.status(502).json({ error: errStr, errorCode: 'json_parse' });
+      }
       if (errStr.includes('429') || errStr.includes('RESOURCE_EXHAUSTED') || errStr.includes('Quota exceeded')) {
-        return res.status(429).json({ error: '잠시 후 다시 시도해주세요(무료 API 할당량 초과)' });
+        return res.status(429).json({ error: '잠시 후 다시 시도해주세요(무료 API 할당량 초과)', errorCode: 'quota_exceeded' });
+      }
+      if (errStr.includes('API_KEY_INVALID') || errStr.includes('API key not valid') || error?.status === 401 || error?.status === 403) {
+        return res.status(401).json({ error: '등록된 Gemini API 키가 올바르지 않습니다.', errorCode: 'api_key_invalid' });
       }
       if (errStr.includes('503') || errStr.includes('UNAVAILABLE') || errStr.includes('Service Unavailable') || errStr.includes('overloaded') || error?.status === 503 || error?.statusCode === 503 || error?.status === 'UNAVAILABLE') {
-        return res.status(503).json({ error: '현재 AI 서버에 사용자가 몰려 있습니다. 잠시 후 다시 시도해주세요.' });
+        return res.status(503).json({ error: '현재 AI 서버에 사용자가 몰려 있습니다. 잠시 후 다시 시도해주세요.', errorCode: 'server_busy' });
       }
-      res.status(500).json({ error: '현재 AI 서버에 사용자가 몰려 있습니다. 잠시 후 다시 시도해주세요.' });
+      res.status(500).json({ error: '현재 AI 서버에 사용자가 몰려 있습니다. 잠시 후 다시 시도해주세요.', errorCode: 'unknown' });
     }
   });
 
@@ -420,7 +501,7 @@ async function startServer() {
         return res.status(400).json({ error: 'Search query is required.' });
       }
       if (!ai) {
-        return res.status(500).json({ error: 'GEMINI_API_KEY is not configured.' });
+        return res.status(500).json({ error: 'GEMINI_API_KEY is not configured.', errorCode: 'api_key_missing' });
       }
 
       const seasonContext = getCurrentSeasonContext();
@@ -461,18 +542,24 @@ async function startServer() {
         throw new Error('AI 응답이 비어있습니다.');
       }
 
-      const data = safeParseAiJson(text);
+      const data = normalizeServerWildEdibleResult(safeParseAiJson(text), isEnglish);
       res.json(data);
     } catch (error: any) {
       console.error('Search error:', error);
       const errStr = String(error?.message || error);
+      if (error?.errorCode === 'json_parse' || errStr.includes('응답 형식을 해석하지 못했습니다')) {
+        return res.status(502).json({ error: errStr, errorCode: 'json_parse' });
+      }
       if (errStr.includes('429') || errStr.includes('RESOURCE_EXHAUSTED') || errStr.includes('Quota exceeded')) {
-        return res.status(429).json({ error: '잠시 후 다시 시도해주세요(무료 API 할당량 초과)' });
+        return res.status(429).json({ error: '잠시 후 다시 시도해주세요(무료 API 할당량 초과)', errorCode: 'quota_exceeded' });
+      }
+      if (errStr.includes('API_KEY_INVALID') || errStr.includes('API key not valid') || error?.status === 401 || error?.status === 403) {
+        return res.status(401).json({ error: '등록된 Gemini API 키가 올바르지 않습니다.', errorCode: 'api_key_invalid' });
       }
       if (errStr.includes('503') || errStr.includes('UNAVAILABLE') || errStr.includes('Service Unavailable') || errStr.includes('overloaded') || error?.status === 503 || error?.statusCode === 503 || error?.status === 'UNAVAILABLE') {
-        return res.status(503).json({ error: '현재 AI 서버에 사용자가 몰려 있습니다. 잠시 후 다시 시도해주세요.' });
+        return res.status(503).json({ error: '현재 AI 서버에 사용자가 몰려 있습니다. 잠시 후 다시 시도해주세요.', errorCode: 'server_busy' });
       }
-      res.status(500).json({ error: '현재 AI 서버에 사용자가 몰려 있습니다. 잠시 후 다시 시도해주세요.' });
+      res.status(500).json({ error: '현재 AI 서버에 사용자가 몰려 있습니다. 잠시 후 다시 시도해주세요.', errorCode: 'unknown' });
     }
   });
 
@@ -485,7 +572,7 @@ async function startServer() {
         return res.status(400).json({ error: '기존 분석 결과와 사용자 답변이 필요합니다.' });
       }
       if (!ai) {
-        return res.status(500).json({ error: 'GEMINI_API_KEY is not configured.' });
+        return res.status(500).json({ error: 'GEMINI_API_KEY is not configured.', errorCode: 'api_key_missing' });
       }
 
       const seasonContext = getCurrentSeasonContext();
@@ -571,7 +658,7 @@ ${answerLines}
         return res.status(400).json({ error: '질문 내용과 현재 식별 결과 컨텍스트가 필요합니다.' });
       }
       if (!ai) {
-        return res.status(500).json({ error: 'GEMINI_API_KEY is not configured.' });
+        return res.status(500).json({ error: 'GEMINI_API_KEY is not configured.', errorCode: 'api_key_missing' });
       }
 
       const seasonContext = getCurrentSeasonContext();
@@ -667,7 +754,7 @@ ${String(question).trim()}`;
         return res.status(400).json({ error: 'Result payload is required.' });
       }
       if (!ai) {
-        return res.status(500).json({ error: 'GEMINI_API_KEY is not configured.' });
+        return res.status(500).json({ error: 'GEMINI_API_KEY is not configured.', errorCode: 'api_key_missing' });
       }
 
       const lang = targetLanguage === 'ko' ? 'Korean (ko)' : 'English (en)';

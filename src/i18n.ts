@@ -162,6 +162,15 @@ const KO_DICT = {
   errIdentifyFailed: '판별 요청 실패',
   errOfflineTitle: '오프라인 상태 · 사진·태그 유지됨',
   errTimeoutTitle: '산속 약신호 · 응답 시간 초과',
+  errCauseJsonParse: '원인: 응답 JSON 형식 오류',
+  errCauseApiKeyMissing: '원인: API 키 미설정',
+  errCauseApiKeyInvalid: '원인: API 키 인증 오류',
+  errCauseQuotaExceeded: '원인: 호출 한도 초과(429)',
+  errCauseServerBusy: '원인: AI 서버 혼잡(503)',
+  errCauseTimeout: '원인: 응답 시간 초과',
+  errCauseOffline: '원인: 오프라인 상태',
+  errCauseNetwork: '원인: 네트워크 연결 오류',
+  errCauseUnknown: '원인: 서버 응답 오류',
   retryIdentifyBtn: '다시 판별',
   saveToDraftsBtn: '임시 보관함에 저장',
   viewOfflineToxicBtn: '오프라인 독초 대조표 보기',
@@ -400,6 +409,15 @@ const EN_DICT: Record<I18nKey, string> = {
   errIdentifyFailed: 'Identification Failed',
   errOfflineTitle: 'Offline · Photos & Tags Preserved',
   errTimeoutTitle: 'Weak Signal · Request Timeout',
+  errCauseJsonParse: 'Cause: Invalid JSON format',
+  errCauseApiKeyMissing: 'Cause: API key not configured',
+  errCauseApiKeyInvalid: 'Cause: Invalid API key',
+  errCauseQuotaExceeded: 'Cause: Quota exceeded (429)',
+  errCauseServerBusy: 'Cause: AI server busy (503)',
+  errCauseTimeout: 'Cause: Request timed out',
+  errCauseOffline: 'Cause: Offline',
+  errCauseNetwork: 'Cause: Network error',
+  errCauseUnknown: 'Cause: Server response error',
   retryIdentifyBtn: 'Retry',
   saveToDraftsBtn: 'Save to Drafts',
   viewOfflineToxicBtn: 'View Offline Toxic Guide',
@@ -702,13 +720,28 @@ export function translateQualityWarning(locale: ResolvedLocale, warning?: string
 export function translateDynamicMessage(locale: ResolvedLocale, msg: string): string {
   if (locale !== 'en' || !msg) return msg;
   if (msg.includes('응답 형식을 해석하지 못했습니다')) {
-    return 'Unable to parse server response. Your photos and tags are preserved—tap Retry or Save to Drafts.';
+    return 'Unable to parse AI response format. Your photos and tags are preserved—tap Retry or Save to Drafts.';
   }
   if (msg.includes('신호가 불안정합니다')) {
     return 'Weak signal detected. Save to Drafts and analyze later.';
   }
   if (msg.includes('현재 오프라인(통신 음영 지역)')) {
     return 'You are currently offline. Your photos and tags are preserved—save them to Drafts or check the Offline Toxic Guide.';
+  }
+  if (msg.includes('API 키가 설정되지') || msg.includes('GEMINI_API_KEY is not configured')) {
+    return 'Gemini API key is not configured. Please enter your Gemini API key in Settings.';
+  }
+  if (msg.includes('API 키가 올바르지')) {
+    return 'Your Gemini API key is invalid or unauthorized. Please check Settings.';
+  }
+  if (msg.includes('할당량 초과') || msg.includes('한도 초과')) {
+    return 'API quota exceeded (429). Please try again shortly.';
+  }
+  if (msg.includes('사용자가 몰려')) {
+    return 'AI server is currently busy (503). Please try again shortly.';
+  }
+  if (msg.includes('네트워크 연결에 실패')) {
+    return 'Network connection failed. Please check your signal and try again.';
   }
   if (msg.includes('사진 분석에 실패했습니다')) {
     return 'Photo identification failed.';

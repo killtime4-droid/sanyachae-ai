@@ -80,7 +80,9 @@ import {
   clearSearchCache,
   searchLocalCacheByKeyword,
   normalizeSearchCacheKey,
-  WEAK_SIGNAL_TIMEOUT_MESSAGE
+  WEAK_SIGNAL_TIMEOUT_MESSAGE,
+  classifyAiError,
+  type AiErrorCode,
 } from './services/aiClient.ts';
 import {
   getTodayPhotoIdentifyCount,
@@ -142,6 +144,29 @@ const LazyToxicReferenceTab = lazy(() => import('./components/ToxicReferenceTab.
 const LazySafetyStatsTab = lazy(() => import('./components/SafetyStatsTab.tsx'));
 const LazyCompanionSafetyModal = lazy(() => import('./components/CompanionSafetyModal.tsx'));
 const LazySafetyConsentModal = lazy(() => import('./components/SafetyConsentModal.tsx'));
+
+function getAiErrorCauseText(locale: ResolvedLocale, code: AiErrorCode): string {
+  switch (code) {
+    case 'json_parse':
+      return t(locale, 'errCauseJsonParse');
+    case 'api_key_missing':
+      return t(locale, 'errCauseApiKeyMissing');
+    case 'api_key_invalid':
+      return t(locale, 'errCauseApiKeyInvalid');
+    case 'quota_exceeded':
+      return t(locale, 'errCauseQuotaExceeded');
+    case 'server_busy':
+      return t(locale, 'errCauseServerBusy');
+    case 'timeout':
+      return t(locale, 'errCauseTimeout');
+    case 'offline':
+      return t(locale, 'errCauseOffline');
+    case 'network':
+      return t(locale, 'errCauseNetwork');
+    default:
+      return t(locale, 'errCauseUnknown');
+  }
+}
 
 const SAFETY_CONSENT_STORAGE_KEY = 'sanyachae_safety_consent_v1';
 const THEME_STORAGE_KEY = 'sanyachae_theme_v1';
@@ -5494,6 +5519,7 @@ export default function App() {
   // Weak-signal timeout tracking & App Diagnostics Modal
   const [photoErrorIsTimeout, setPhotoErrorIsTimeout] = useState<boolean>(false);
   const [photoErrorIsOffline, setPhotoErrorIsOffline] = useState<boolean>(false);
+  const [photoErrorCode, setPhotoErrorCode] = useState<AiErrorCode | null>(null);
   const [statusPanelOpen, setStatusPanelOpen] = useState<boolean>(false);
   const [emergencyModalOpen, setEmergencyModalOpen] = useState<boolean>(false);
   const [companionSafetyOpen, setCompanionSafetyOpen] = useState<boolean>(false);
@@ -5988,6 +6014,7 @@ export default function App() {
   const [searchLoadingStep, setSearchLoadingStep] = useState<string>('백과사전 대조 중...');
   const [searchResult, setSearchResult] = useState<WildEdibleResult | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchErrorCode, setSearchErrorCode] = useState<AiErrorCode | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -6042,6 +6069,7 @@ export default function App() {
       );
       setPhotoResult(null);
       setPhotoError(null);
+      setPhotoErrorCode(null);
     } catch (err: any) {
       alert(err.message || '사진 처리에 실패했습니다.');
     } finally {
@@ -6074,6 +6102,7 @@ export default function App() {
       recordSystemEvent('오프라인 차단', '오프라인 상태에서 사진 판별 요청이 차단되었습니다.');
       setPhotoErrorIsOffline(true);
       setPhotoErrorIsTimeout(false);
+      setPhotoErrorCode('offline');
       setPhotoError(
         '현재 오프라인(통신 음영 지역) 상태입니다. 등록한 사진과 현장 태그는 그대로 유지되니 임시 보관함에 저장하거나 오프라인 독초 대조표를 바로 확인해 주세요.'
       );
@@ -6099,6 +6128,7 @@ export default function App() {
     const isConservative = Boolean(options?.conservativeMode);
     setPhotoResult(null);
     setPhotoError(null);
+    setPhotoErrorCode(null);
     setPhotoErrorIsTimeout(false);
     setPhotoErrorIsOffline(false);
     setPhotoLoading(true);
@@ -6218,12 +6248,16 @@ export default function App() {
       }
     } catch (err: any) {
       const msg = err?.message || '서버 통신 중 오류가 발생했습니다.';
-      const isTimeoutErr = Boolean(err?.isTimeout || msg.includes(WEAK_SIGNAL_TIMEOUT_MESSAGE));
+      const errCode = classifyAiError(err);
+      const isTimeoutErr = Boolean(
+        errCode === 'timeout' || err?.isTimeout || msg.includes(WEAK_SIGNAL_TIMEOUT_MESSAGE)
+      );
       recordSystemEvent(
         '판별 실패',
         isTimeoutErr ? '통신 시간 초과로 사진 판별이 중단되었습니다.' : msg
       );
       setPhotoError(msg);
+      setPhotoErrorCode(errCode);
       setPhotoErrorIsTimeout(isTimeoutErr);
     } finally {
       window.clearTimeout(stage2Timer);
@@ -6355,6 +6389,7 @@ export default function App() {
     }
     setPhotoResult(null);
     setPhotoError(null);
+    setPhotoErrorCode(null);
     setPhotoErrorIsTimeout(false);
     setActiveTab('photo');
     triggerSuccessHaptic();
@@ -6385,6 +6420,7 @@ export default function App() {
 
     setPhotoResult(null);
     setPhotoError(null);
+    setPhotoErrorCode(null);
     setPhotoErrorIsTimeout(false);
     setPhotoLoading(true);
     setPhotoLoadingStep(`보관함 항목("${item.memo}") AI 분석 중...`);
@@ -6410,12 +6446,16 @@ export default function App() {
       await refreshQueue();
     } catch (err: any) {
       const msg = err?.message || '서버 통신 중 오류가 발생했습니다.';
-      const isTimeoutErr = Boolean(err?.isTimeout || msg.includes(WEAK_SIGNAL_TIMEOUT_MESSAGE));
+      const errCode = classifyAiError(err);
+      const isTimeoutErr = Boolean(
+        errCode === 'timeout' || err?.isTimeout || msg.includes(WEAK_SIGNAL_TIMEOUT_MESSAGE)
+      );
       recordSystemEvent(
         '판별 실패',
         isTimeoutErr ? '통신 시간 초과로 사진 판별이 중단되었습니다.' : msg
       );
       setPhotoError(msg);
+      setPhotoErrorCode(errCode);
       setPhotoErrorIsTimeout(isTimeoutErr);
     } finally {
       setPhotoLoading(false);
@@ -6525,6 +6565,7 @@ export default function App() {
 
     setSearchResult(null);
     setSearchError(null);
+    setSearchErrorCode(null);
     setSearchFromCache(false);
     setSearchFromOfflineFallback(false);
     const trimmedQuery = q.trim();
@@ -6600,6 +6641,7 @@ export default function App() {
         );
       } else {
         recordSystemEvent('오프라인 차단', '오프라인 상태에서 일치하는 로컬 검색 기록이 없어 차단되었습니다.');
+        setSearchErrorCode('offline');
         setSearchError(
           locale === 'en'
             ? `Offline: no matching entry for "${trimmedQuery}" found in Local DB, Archive, or cache.`
@@ -6677,6 +6719,7 @@ export default function App() {
         setSearchResult(offlineHit);
         setSearchFromOfflineFallback(true);
         setSearchError(null);
+    setSearchErrorCode(null);
         showToast(
           locale === 'en'
             ? 'Loaded from saved offline archive cache.'
@@ -6685,8 +6728,10 @@ export default function App() {
         return;
       }
       const errMsg = err?.message || '서버 통신 중 오류가 발생했습니다.';
+      const errCode = classifyAiError(err);
       recordSystemEvent('검색 실패', errMsg);
       setSearchError(errMsg);
+      setSearchErrorCode(errCode);
     } finally {
       setSearchLoading(false);
     }
@@ -7965,6 +8010,7 @@ export default function App() {
                     }
                     setPhotoResult(null);
                     setPhotoError(null);
+                    setPhotoErrorCode(null);
                     showToast(t(locale, 'clearResetDoneToast'));
                   }}
                   className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 border border-white/[0.08] text-slate-300 hover:text-white font-medium rounded-2xl flex items-center justify-center gap-1.5 transition text-xs"
@@ -8038,6 +8084,14 @@ export default function App() {
                       <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">
                         {translateDynamicMessage(locale, photoError)}
                       </p>
+                      {photoErrorCode && (
+                        <p
+                          className="text-[11px] text-[var(--text-secondary)] mt-1.5 pt-1.5 border-t border-[var(--border-hairline)] leading-snug"
+                          style={{ fontWeight: 400 }}
+                        >
+                          {getAiErrorCauseText(locale, photoErrorCode)}
+                        </p>
+                      )}
                       {uploadedCount > 0 && (
                         <p className="text-[11px] tabular-nums text-[var(--text-secondary)] mt-1">
                           {locale === 'en'
@@ -8129,6 +8183,7 @@ export default function App() {
                         onClick={() => {
                           setPhotoResult(entry.result);
                           setPhotoError(null);
+                          setPhotoErrorCode(null);
                         }}
                         className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium flex items-center gap-1.5 transition ${
                           isCurrent
@@ -8380,13 +8435,23 @@ export default function App() {
 
             {/* Error Banner for Search Tab */}
             {searchError && (
-              <div className="bg-rose-500/10 border border-rose-500/30 rounded-2xl p-4 text-rose-300 text-sm flex items-start gap-3">
-                <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-                <div className="flex-1">
-                  <p className="font-semibold">{t(locale, 'searchErrorHeading')}</p>
-                  <p className="text-xs mt-0.5 opacity-90">
+              <div className="border-y border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3.5 py-3 text-sm flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-[var(--safe-toxic)] shrink-0 mt-0.5" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
+                    {t(locale, 'searchErrorHeading')}
+                  </p>
+                  <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">
                     {translateDynamicMessage(locale, searchError)}
                   </p>
+                  {searchErrorCode && (
+                    <p
+                      className="text-[11px] text-[var(--text-secondary)] mt-1.5 pt-1.5 border-t border-[var(--border-hairline)] leading-snug"
+                      style={{ fontWeight: 400 }}
+                    >
+                      {getAiErrorCauseText(locale, searchErrorCode)}
+                    </p>
+                  )}
                 </div>
               </div>
             )}
