@@ -27,8 +27,10 @@ import { FIELD_ACTION_OPTIONS } from '../App.tsx';
 import { buildLocalHikingProfile } from '../utils/hikingProfile.ts';
 import EncyclopediaCompareModal from './EncyclopediaCompareModal.tsx';
 import SafetyReviewModal from './SafetyReviewModal.tsx';
+import { ResolvedLocale, t } from '../i18n.ts';
 
 export interface EncyclopediaTabProps {
+  locale?: ResolvedLocale;
   encyclopediaList: EncyclopediaItem[];
   lastBackupAt?: number | null;
   backupReminderDays?: 14 | 30 | 60 | 0;
@@ -71,6 +73,7 @@ const extractMemoGpsCoords = (text: string): { lat: string; lng: string } | null
 };
 
 const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({
+  locale = 'ko',
   encyclopediaList,
   lastBackupAt,
   backupReminderDays = 30,
@@ -301,19 +304,19 @@ const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({
       {/* 2-Column Core KPI Summary Box (1px hairline, tabular-nums) */}
       <div className="border-y border-[var(--border-hairline)] grid grid-cols-2 divide-x divide-[var(--border-hairline)]">
         <div className="py-3.5 pr-3 flex flex-col gap-0.5">
-          <span className="text-[11px] text-[var(--text-secondary)]">총 기록</span>
+          <span className="text-[11px] text-[var(--text-secondary)]">{t(locale, 'kpiTotalRecords')}</span>
           <span className="text-xl tabular-nums text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
             {encyclopediaList.length}
-            <span className="text-xs text-[var(--text-secondary)] ml-1">건</span>
+            <span className="text-xs text-[var(--text-secondary)] ml-1">{locale === 'en' ? '' : '건'}</span>
           </span>
         </div>
         <button
           type="button"
           onClick={() => setStatusFilter((prev) => (prev === 'RECHECK' ? 'ALL' : 'RECHECK'))}
           className="py-3.5 pl-4 flex flex-col gap-0.5 text-left hover:bg-[var(--bg-hover)] transition"
-          title="재확인 대기 항목만 모아보기"
+          title={locale === 'en' ? 'Filter recheck pins' : '재확인 대기 항목만 모아보기'}
         >
-          <span className="text-[11px] text-[var(--text-secondary)]">재확인 대기</span>
+          <span className="text-[11px] text-[var(--text-secondary)]">{t(locale, 'kpiRecheckPending')}</span>
           <span
             className="text-xl tabular-nums"
             style={{
@@ -322,7 +325,7 @@ const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({
             }}
           >
             {pinnedRecheckCount}
-            <span className="text-xs text-[var(--text-secondary)] ml-1">건</span>
+            <span className="text-xs text-[var(--text-secondary)] ml-1">{locale === 'en' ? '' : '건'}</span>
           </span>
         </button>
       </div>
@@ -776,16 +779,16 @@ const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({
             <BookOpen className="w-6 h-6 text-emerald-400/90" />
           </div>
           <div>
-            <p className="text-sm font-semibold text-slate-200">저장된 도감 기록이 없습니다.</p>
+            <p className="text-sm font-semibold text-slate-200">{t(locale, 'emptyArchiveTitle')}</p>
             <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-              다각도 촬영 또는 통합 검색으로 식별을 완료하면 이곳에 자동 기록됩니다.
+              {t(locale, 'emptyArchiveSub')}
             </p>
           </div>
           <button
             onClick={onStartIdentify}
             className="mt-2 px-4 py-2 bg-[#2F7A60] hover:bg-[#388D6F] text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition"
           >
-            <Camera className="w-3.5 h-3.5" /> 식별 시작하기
+            <Camera className="w-3.5 h-3.5" /> {t(locale, 'startIdentifyBtn')}
           </button>
         </div>
       ) : (

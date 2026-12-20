@@ -8,6 +8,7 @@
  */
 
 import { recordSystemEvent } from '../utils/systemEventLog.ts';
+import { getActiveLocale } from '../i18n.ts';
 
 export const AI_CLIENT_CONFIG = {
   baseUrl: (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, ''),
@@ -262,7 +263,12 @@ export async function identifyImages<T = any>(
     sensoryNotes?: SensoryNotesInput;
     conservativeMode?: boolean;
     currentMonth: number;
-  } = { images, currentMonth: new Date().getMonth() + 1 };
+    language: 'ko' | 'en';
+  } = {
+    images,
+    currentMonth: new Date().getMonth() + 1,
+    language: getActiveLocale(),
+  };
 
   const habitatTags = Array.isArray(context) ? context : context?.habitatTags;
   const sizeScale = Array.isArray(context) ? undefined : context?.sizeScale;
@@ -323,7 +329,7 @@ export async function searchWildEdible<T = any>(
 
   const freshData = await postJson<T>(
     AI_CLIENT_CONFIG.endpoints.search,
-    { query: trimmed },
+    { query: trimmed, language: getActiveLocale() },
     '검색에 실패했습니다.'
   );
   setCachedSearchResult(trimmed, freshData);
@@ -356,7 +362,7 @@ export async function reverifyResult<T = any>(
 ): Promise<T> {
   return postJson<T>(
     AI_CLIENT_CONFIG.endpoints.reverify,
-    { previousResult, answers },
+    { previousResult, answers, language: getActiveLocale() },
     'AI 재판정에 실패했습니다.'
   );
 }
@@ -378,7 +384,7 @@ export async function askFollowupQuestion(
 ): Promise<FollowupResponse> {
   return postJson<FollowupResponse>(
     AI_CLIENT_CONFIG.endpoints.followup,
-    { resultContext, question, history },
+    { resultContext, question, history, language: getActiveLocale() },
     'AI 답변을 가져오지 못했습니다.'
   );
 }

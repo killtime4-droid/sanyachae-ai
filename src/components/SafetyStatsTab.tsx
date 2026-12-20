@@ -3,8 +3,10 @@ import { Archive, ChevronRight, ShieldAlert } from 'lucide-react';
 import type { EncyclopediaItem } from '../App.tsx';
 import { buildLocalHikingProfile } from '../utils/hikingProfile.ts';
 import { MonthlyTrendChart, SafetyDonutChart } from './SvgCharts.tsx';
+import { ResolvedLocale, t } from '../i18n.ts';
 
 export interface SafetyStatsTabProps {
+  locale?: ResolvedLocale;
   encyclopediaList: EncyclopediaItem[];
   todayPhotoCount: number;
   pendingQueueCount: number;
@@ -15,6 +17,7 @@ export interface SafetyStatsTabProps {
 }
 
 const SafetyStatsTab: React.FC<SafetyStatsTabProps> = ({
+  locale = 'ko',
   encyclopediaList,
   todayPhotoCount,
   pendingQueueCount,
@@ -92,24 +95,24 @@ const SafetyStatsTab: React.FC<SafetyStatsTabProps> = ({
       {/* Page Title */}
       <div className="pb-3 border-b border-[var(--border-hairline)]">
         <h2 className="text-[16px] text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
-          안전 통계 및 활동 요약
+          {t(locale, 'statsPageTitle')}
         </h2>
         <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-          로컬 도감 기록 기반 안전 등급 분포와 빈도 순위
+          {t(locale, 'statsPageSub')}
         </p>
       </div>
 
       {/* 2-Column Core KPI Summary Box (1px hairline, 360px safe) */}
       <div className="border-y border-[var(--border-hairline)] grid grid-cols-2 divide-x divide-[var(--border-hairline)] overflow-hidden">
         <div className="py-3.5 pr-3 flex flex-col gap-1 min-w-0">
-          <span className="text-xs text-[var(--text-secondary)] truncate">총 기록</span>
+          <span className="text-xs text-[var(--text-secondary)] truncate">{t(locale, 'kpiTotalRecords')}</span>
           <span className="text-2xl tabular-nums text-[var(--text-primary)] whitespace-nowrap" style={{ fontWeight: 500 }}>
             {totalCount}
-            <span className="text-xs text-[var(--text-secondary)] ml-1">건</span>
+            <span className="text-xs text-[var(--text-secondary)] ml-1">{locale === 'en' ? '' : '건'}</span>
           </span>
         </div>
         <div className="py-3.5 pl-3.5 flex flex-col gap-1 min-w-0">
-          <span className="text-xs text-[var(--text-secondary)] truncate">재확인 대기</span>
+          <span className="text-xs text-[var(--text-secondary)] truncate">{t(locale, 'kpiRecheckPending')}</span>
           <span
             className="text-2xl tabular-nums whitespace-nowrap"
             style={{
@@ -118,7 +121,7 @@ const SafetyStatsTab: React.FC<SafetyStatsTabProps> = ({
             }}
           >
             {pinnedCount}
-            <span className="text-xs text-[var(--text-secondary)] ml-1">건</span>
+            <span className="text-xs text-[var(--text-secondary)] ml-1">{locale === 'en' ? '' : '건'}</span>
           </span>
         </div>
       </div>
@@ -147,16 +150,16 @@ const SafetyStatsTab: React.FC<SafetyStatsTabProps> = ({
 
       {totalCount === 0 ? (
         <div className="py-10 text-center flex flex-col items-center gap-3 border-b border-[var(--border-hairline)]">
-          <p className="text-sm text-[var(--text-primary)]">아직 집계할 도감 기록이 없습니다.</p>
+          <p className="text-sm text-[var(--text-primary)]">{t(locale, 'emptyStatsTitle')}</p>
           <p className="text-xs text-[var(--text-secondary)]">
-            하단 중앙 + 버튼으로 촬영하거나 통합 검색을 이용하면 통계가 자동 집계됩니다.
+            {t(locale, 'emptyStatsSub')}
           </p>
           <button
             type="button"
             onClick={onStartIdentify}
             className="mt-1 px-4 py-2 rounded-lg bg-[var(--accent)] text-white text-xs btn-accent-solid transition"
           >
-            새 판별 시작하기
+            {t(locale, 'startNewIdentifyBtn')}
           </button>
         </div>
       ) : (

@@ -98,6 +98,13 @@ import {
   findMatchedOfflineToxicName,
 } from './utils/offlineToxicReference.ts';
 import { recordSystemEvent } from './utils/systemEventLog.ts';
+import {
+  AppLocaleSetting,
+  getInitialLocaleSetting,
+  resolveLocale,
+  saveLocaleSetting,
+  t,
+} from './i18n.ts';
 import ImageLightboxModal, { LightboxImageData } from './components/ImageLightboxModal.tsx';
 import EmergencyGuideModal from './components/EmergencyGuideModal.tsx';
 import DistinctionLargeModal from './components/DistinctionLargeModal.tsx';
@@ -4791,6 +4798,10 @@ export default function App() {
   const [theme, setTheme] = useState<AppTheme>(() => getInitialTheme());
   const [fontScale, setFontScale] = useState<AppFontScale>(() => getInitialFontScale());
   const [lowPowerMode, setLowPowerMode] = useState<boolean>(() => getInitialLowPowerMode());
+  const [localeSetting, setLocaleSetting] = useState<AppLocaleSetting>(() =>
+    getInitialLocaleSetting()
+  );
+  const locale = resolveLocale(localeSetting);
   const [backupReminderDays, setBackupReminderDays] = useState<BackupReminderDays>(() =>
     getInitialBackupReminderDays()
   );
@@ -4799,6 +4810,10 @@ export default function App() {
   const [wakeLockEnabled, setWakeLockEnabled] = useState<boolean>(false);
   const wakeLockSentinelRef = useRef<{ release: () => Promise<void> } | null>(null);
   const [lightboxImage, setLightboxImage] = useState<LightboxImageData | null>(null);
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -6020,10 +6035,10 @@ export default function App() {
             <Leaf className="w-[18px] h-[18px] text-[var(--accent)] shrink-0" />
             <div className="min-w-0">
               <h1 className="text-[15px] tracking-tight text-[var(--text-primary)] leading-tight truncate" style={{ fontWeight: 500 }}>
-                산야채 AI
+                {t(locale, 'appTitle')}
               </h1>
               <p className="text-[11px] text-[var(--text-secondary)] leading-tight mt-0.5 truncate">
-                산나물·약초·버섯 식별 도감
+                {t(locale, 'appSubtitle')}
               </p>
             </div>
           </button>
@@ -6032,15 +6047,15 @@ export default function App() {
             {!isOnline && (
               <span className="inline-flex items-center gap-1 text-[11px] text-[var(--safe-caution)] pr-1.5">
                 <WifiOff className="w-3.5 h-3.5" />
-                <span>오프라인</span>
+                <span>{t(locale, 'offlineBadge')}</span>
               </span>
             )}
             <button
               type="button"
               onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
               className="w-9 h-9 flex items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition"
-              title={theme === 'dark' ? '라이트 모드로 전환' : '다크 모드로 전환'}
-              aria-label={theme === 'dark' ? '라이트 모드로 전환' : '다크 모드로 전환'}
+              title={theme === 'dark' ? t(locale, 'themeToLight') : t(locale, 'themeToDark')}
+              aria-label={theme === 'dark' ? t(locale, 'themeToLight') : t(locale, 'themeToDark')}
             >
               {theme === 'dark' ? <Sun className="w-[18px] h-[18px]" /> : <Moon className="w-[18px] h-[18px]" />}
             </button>
@@ -6048,8 +6063,8 @@ export default function App() {
               type="button"
               onClick={handleOpenStatusPanel}
               className="w-9 h-9 flex items-center justify-center rounded-lg text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition"
-              title="설정 및 메뉴 열기"
-              aria-label="설정 및 메뉴 열기"
+              title={t(locale, 'openDrawerAria')}
+              aria-label={t(locale, 'openDrawerAria')}
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -6164,6 +6179,18 @@ export default function App() {
             open={statusPanelOpen}
             onClose={() => setStatusPanelOpen(false)}
             isOnline={isOnline}
+            locale={locale}
+            localeSetting={localeSetting}
+            onChangeLocaleSetting={(nextSetting) => {
+              setLocaleSetting(nextSetting);
+              saveLocaleSetting(nextSetting);
+              const resolved = resolveLocale(nextSetting);
+              showToast(
+                resolved === 'en'
+                  ? 'Language updated to English.'
+                  : '언어가 한국어로 변경되었습니다.'
+              );
+            }}
             theme={theme}
             onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
             encyclopediaCount={encyclopediaList.length}
@@ -6915,7 +6942,9 @@ export default function App() {
                     >
                       <Sparkles className="w-5 h-5 text-emerald-200" />
                       <span>
-                        AI 정밀 식별 시작 ({uploadedCount}장 종합 분석)
+                        {locale === 'en'
+                          ? `${t(locale, 'identifyBtn')} (${uploadedCount} photo${uploadedCount > 1 ? 's' : ''})`
+                          : `AI 정밀 식별 시작 (${uploadedCount}장 종합 분석)`}
                       </span>
                     </button>
 
@@ -6925,7 +6954,11 @@ export default function App() {
                       className="w-full py-3 bg-[#161D26] hover:bg-slate-800 border border-slate-700/80 text-amber-300 hover:text-amber-200 font-medium rounded-2xl flex items-center justify-center gap-2 transition shadow-md"
                     >
                       <Archive className="w-4 h-4 text-amber-400" />
-                      <span>오프라인 임시 저장 (산속 보관함)</span>
+                      <span>
+                        {locale === 'en'
+                          ? `${t(locale, 'saveDraftBtn')} (Offline Queue)`
+                          : '오프라인 임시 저장 (산속 보관함)'}
+                      </span>
                     </button>
                   </>
                 )}
@@ -7247,7 +7280,7 @@ export default function App() {
                   onClick={() => handleSearch()}
                   className="px-3.5 py-2.5 bg-[#2F7A60] hover:bg-[#388D6F] text-white rounded-xl font-medium text-sm transition flex items-center gap-1 shrink-0"
                 >
-                  <Search className="w-4 h-4" /> 검색
+                  <Search className="w-4 h-4" /> {t(locale, 'searchBtn')}
                 </button>
               </div>
 
@@ -7759,6 +7792,7 @@ export default function App() {
             }
           >
             <LazyEncyclopediaTab
+              locale={locale}
               encyclopediaList={encyclopediaList}
               lastBackupAt={lastBackupAt}
               backupReminderDays={backupReminderDays}
@@ -7845,6 +7879,7 @@ export default function App() {
             }
           >
             <LazyToxicReferenceTab
+              locale={locale}
               filterKeyword={offlineToxicFilter}
               onChangeFilterKeyword={setOfflineToxicFilter}
               onSearchComparison={(query) => {
@@ -7866,6 +7901,7 @@ export default function App() {
             }
           >
             <LazySafetyStatsTab
+              locale={locale}
               encyclopediaList={encyclopediaList}
               todayPhotoCount={todayPhotoCount}
               pendingQueueCount={offlineQueue.filter((i) => !i.analyzed).length}
@@ -7918,8 +7954,8 @@ export default function App() {
               setActiveTab('photo');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            aria-label="새 판별 시작 (다각도 촬영)"
-            title="다각도 촬영 · 새 판별"
+            aria-label={t(locale, 'newIdentifyAria')}
+            title={t(locale, 'newIdentifyAria')}
             className="absolute left-1/2 -translate-x-1/2 -top-2.5 w-[52px] h-[52px] min-w-[48px] min-h-[48px] rounded-full bg-[#1699B8] hover:bg-[#12809A] active:scale-95 text-white btn-accent-solid flex items-center justify-center border-4 border-[var(--bg-canvas)] transition z-10"
           >
             <Plus className="w-6 h-6" strokeWidth={2} />
@@ -7940,7 +7976,7 @@ export default function App() {
               }`}
             >
               <Search className="w-[18px] h-[18px] shrink-0" strokeWidth={1.75} />
-              <span className="truncate">통합 검색</span>
+              <span className="truncate">{t(locale, 'tabSearch')}</span>
             </button>
 
             <button
@@ -7956,7 +7992,7 @@ export default function App() {
               }`}
             >
               <BookOpen className="w-[18px] h-[18px] shrink-0" strokeWidth={1.75} />
-              <span className="truncate">내 도감</span>
+              <span className="truncate">{t(locale, 'tabArchive')}</span>
               {encyclopediaList.length > 0 && (
                 <span className="absolute top-1.5 right-2 text-[9px] tabular-nums text-[var(--accent)]">
                   {encyclopediaList.length}
@@ -7977,7 +8013,7 @@ export default function App() {
                   : 'text-[var(--text-secondary)]'
               }`}
             >
-              <span>촬영</span>
+              <span>{t(locale, 'tabCapture')}</span>
             </button>
 
             <button
@@ -7993,7 +8029,7 @@ export default function App() {
               }`}
             >
               <ShieldAlert className="w-[18px] h-[18px] shrink-0" strokeWidth={1.75} />
-              <span className="truncate">독초 대조</span>
+              <span className="truncate">{t(locale, 'tabToxic')}</span>
             </button>
 
             <button
@@ -8009,7 +8045,7 @@ export default function App() {
               }`}
             >
               <BarChart3 className="w-[18px] h-[18px] shrink-0" strokeWidth={1.75} />
-              <span className="truncate">안전 통계</span>
+              <span className="truncate">{t(locale, 'tabStats')}</span>
               {offlineQueue.filter((i) => !i.analyzed).length > 0 && (
                 <span className="absolute top-1.5 right-2.5 w-1.5 h-1.5 rounded-full bg-[var(--safe-caution)]" />
               )}

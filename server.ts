@@ -276,7 +276,8 @@ async function startServer() {
   // API endpoint for photo identification
   app.post('/api/identify', async (req, res) => {
     try {
-      const { image, mimeType, images, habitatTags, sizeScale, growthStage, sensoryNotes, conservativeMode, currentMonth } = req.body;
+      const { image, mimeType, images, habitatTags, sizeScale, growthStage, sensoryNotes, conservativeMode, currentMonth, language } = req.body;
+      const isEnglish = language === 'en';
       
       const imageList: Array<{ data: string; mimeType: string }> = [];
       if (Array.isArray(images) && images.length > 0) {
@@ -362,7 +363,11 @@ async function startServer() {
 11. [미확인 핵심 부위 투명 분리] 제공된 사진에서 보이지 않아 실제로 확인하지 못한 핵심 판별 부위가 있다면 추측하지 말고 최대 4개까지 unverified_features 문자열 배열(예: ["뿌리(뇌두) 형태", "잎 뒷면 털 유무"])로 솔직하게 분리해 적어주세요. 모두 확인 가능하면 빈 배열([])로 두세요.
 12. [핵심 형태 키워드] 야외에서 1초 만에 실물과 대조할 수 있도록 결정적 형태·감각 키워드 최대 4개를 key_traits 문자열 배열(예: ["어긋나기 잎", "줄기 속 비어있음", "마늘향 없음"])로 작성하세요.
 13. [시기 불일치 검증] 현재 월(${resolvedMonth}월)과 식별된 종의 일반적인 자연 출현 시기가 크게 다를 때만 seasonal_mismatch_warning에 짧은 경고 문구를 작성하고, 시기가 맞으면 null로 설정하세요.
-14. 한국어로 정확하고 상세하게 응답하세요.`;
+14. ${
+        isEnglish
+          ? 'OUTPUT LANGUAGE: Write all descriptive text fields (name, category, basis, warnings, quick_diff, detailed_info, preparation, recipe, donguibogam, verification_questions, recommended_next_shots, key_traits, unverified_features) in clear, concise English. Keep the status enum strictly EDIBLE, CAUTION, or TOXIC.'
+          : '한국어로 정확하고 상세하게 응답하세요.'
+      }`;
 
       const imageParts = imageList.map((img) => ({
         inlineData: {
@@ -406,7 +411,8 @@ async function startServer() {
   // API endpoint for text search
   app.post('/api/search', async (req, res) => {
     try {
-      const { query } = req.body;
+      const { query, language } = req.body;
+      const isEnglish = language === 'en';
       if (!query) {
         return res.status(400).json({ error: 'Search query is required.' });
       }
@@ -426,7 +432,11 @@ async function startServer() {
 5. [계절·시기 자동 교차 검증] 위 현재 날짜/계절과 "${query}"의 일반적인 자연 생육/채취 제철을 비교하세요. 현재가 제철이 아닌 경우 season_warning에 짧은 경고 문구를 작성하고(제철이 맞으면 null), 현장 채취 시 오식별 주의 안내를 포함하세요.
 6. [AI 역질문 교차 검증] 사용자가 현장에서 "${query}"가 맞는지, 유사 독초가 아닌지 직접 확인할 수 있는 핵심 예/아니오 질문 2~3개를 verification_questions 배열(id, question, yes_hint, no_hint)에 반드시 작성하세요.
 7. [추가 촬영 부위 가이드] 현장에서 구별 정확도를 높이기 위해 추가로 촬영하면 좋은 핵심 부위 최대 3개를 recommended_next_shots 문자열 배열로 작성하세요.
-8. 한국어로 정확하고 상세하게 응답하세요.`;
+8. ${
+        isEnglish
+          ? 'OUTPUT LANGUAGE: Write all descriptive text fields (name, category, basis, warnings, quick_diff, detailed_info, preparation, recipe, donguibogam, verification_questions, recommended_next_shots) in clear, concise English. Keep status strictly EDIBLE, CAUTION, or TOXIC.'
+          : '한국어로 정확하고 상세하게 응답하세요.'
+      }`;
 
       const response = await callGeminiWithRetry(ai, async (modelName) => {
         return await ai.models.generateContent({
@@ -543,7 +553,8 @@ ${answerLines}
   // API endpoint for contextual follow-up Q&A (text-only, no image re-upload)
   app.post('/api/followup', async (req, res) => {
     try {
-      const { resultContext, question, history } = req.body;
+      const { resultContext, question, history, language } = req.body;
+      const isEnglish = language === 'en';
       if (!resultContext || !question || !String(question).trim()) {
         return res.status(400).json({ error: '질문 내용과 현재 식별 결과 컨텍스트가 필요합니다.' });
       }
@@ -597,7 +608,11 @@ ${recentHistory ? `[최근 대화 내역]\n${recentHistory}\n` : ''}
 ${safetyRuleText}
 
 [응답 형식 규칙]
-- 반드시 3~4줄 이내로 간결하고 실용적인 한국어로 답변하세요.
+- ${
+        isEnglish
+          ? 'Answer in 3–4 concise, practical sentences in clear English.'
+          : '반드시 3~4줄 이내로 간결하고 실용적인 한국어로 답변하세요.'
+      }
 - 불필요한 인사말이나 장황한 마크다운 제목 없이 현장에서 바로 이해할 수 있게 핵심만 답하세요.
 
 [사용자 질문]

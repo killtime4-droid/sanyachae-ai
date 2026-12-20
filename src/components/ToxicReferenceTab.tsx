@@ -1,14 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, Columns2, Search, X } from 'lucide-react';
 import { OFFLINE_TOXIC_REFERENCE_PAIRS, OfflineToxicPair } from '../utils/offlineToxicReference.ts';
+import { ResolvedLocale, t } from '../i18n.ts';
 
 export interface ToxicReferenceTabProps {
+  locale?: ResolvedLocale;
   filterKeyword: string;
   onChangeFilterKeyword: (value: string) => void;
   onSearchComparison: (query: string) => void;
 }
 
 const ToxicReferenceTab: React.FC<ToxicReferenceTabProps> = ({
+  locale = 'ko',
   filterKeyword,
   onChangeFilterKeyword,
   onSearchComparison,
@@ -83,10 +86,12 @@ const ToxicReferenceTab: React.FC<ToxicReferenceTabProps> = ({
       <div className="pb-3 border-b border-[var(--border-hairline)] flex items-end justify-between gap-2">
         <div>
           <h2 className="text-[16px] text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
-            오프라인 독초·독버섯 대조표
+            {t(locale, 'toxicPageTitle')}
           </h2>
           <p className="text-xs text-[var(--text-secondary)] mt-0.5 tabular-nums">
-            통신 없이 즉시 확인 · 국내 오식 다발 {OFFLINE_TOXIC_REFERENCE_PAIRS.length}종 내장
+            {locale === 'en'
+              ? `100% offline · ${OFFLINE_TOXIC_REFERENCE_PAIRS.length} high-risk look-alikes built-in`
+              : `통신 없이 즉시 확인 · 국내 오식 다발 ${OFFLINE_TOXIC_REFERENCE_PAIRS.length}종 내장`}
           </p>
         </div>
         <button
@@ -95,7 +100,7 @@ const ToxicReferenceTab: React.FC<ToxicReferenceTabProps> = ({
           disabled={filteredPairs.length === 0}
           className="text-xs text-[var(--accent)] hover:opacity-80 disabled:opacity-40 transition shrink-0 pb-0.5"
         >
-          {allExpanded ? '모두 접기' : '모두 펼치기'}
+          {allExpanded ? t(locale, 'collapseAll') : t(locale, 'expandAll')}
         </button>
       </div>
 
@@ -207,7 +212,7 @@ const ToxicReferenceTab: React.FC<ToxicReferenceTabProps> = ({
       {/* Hairline Accordion List */}
       {filteredPairs.length === 0 ? (
         <div className="py-10 text-center text-xs text-[var(--text-secondary)] border-y border-[var(--border-hairline)]">
-          일치하는 내장 독초·독버섯 항목이 없습니다.
+          {t(locale, 'emptyToxicTitle')}
         </div>
       ) : (
         <div className="border-y border-[var(--border-hairline)] divide-y divide-[var(--border-hairline)]">
@@ -407,7 +412,7 @@ const ToxicReferenceTab: React.FC<ToxicReferenceTabProps> = ({
                 onClick={() => setCompareModalOpen(false)}
                 className="min-h-[44px] px-4 rounded-lg border border-[var(--border-hairline)] hover:bg-[var(--bg-hover)] text-xs text-[var(--text-primary)] transition"
               >
-                닫기
+                {t(locale, 'closeBtn')}
               </button>
             </div>
           </div>

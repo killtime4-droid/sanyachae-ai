@@ -25,6 +25,7 @@ import {
   maskGeminiApiKey,
   setStoredGeminiApiKey,
 } from '../utils/apiKeyStorage.ts';
+import { AppLocaleSetting, ResolvedLocale, t } from '../i18n.ts';
 
 const ESTIMATED_LOCAL_STORAGE_QUOTA_BYTES = 5 * 1024 * 1024;
 
@@ -47,6 +48,9 @@ export interface SlideDrawerProps {
   open: boolean;
   onClose: () => void;
   isOnline: boolean;
+  locale?: ResolvedLocale;
+  localeSetting?: AppLocaleSetting;
+  onChangeLocaleSetting?: (setting: AppLocaleSetting) => void;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
   fontScale: 'normal' | 'large';
@@ -84,6 +88,9 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
   open,
   onClose,
   isOnline,
+  locale = 'ko',
+  localeSetting = 'auto',
+  onChangeLocaleSetting,
   theme,
   onToggleTheme,
   fontScale,
@@ -306,17 +313,18 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
         <div className="px-5 py-4 border-b border-[var(--border-hairline)] flex items-center justify-between shrink-0 safe-area-top">
           <div>
             <h2 className="text-[15px] text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
-              설정 및 도구
+              {t(locale, 'drawerTitle')}
             </h2>
             <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 tabular-nums">
-              {isOnline ? '온라인' : '오프라인'} · 오늘 판별 {todayPhotoCount}회
+              {isOnline ? t(locale, 'onlineLabel') : t(locale, 'offlineBadge')} ·{' '}
+              {locale === 'en' ? `Scans today ${todayPhotoCount}` : `오늘 판별 ${todayPhotoCount}회`}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="w-9 h-9 flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition"
-            aria-label="메뉴 닫기"
+            aria-label={t(locale, 'closeBtn')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -326,7 +334,41 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
         <div className="flex-1 overflow-y-auto divide-y divide-[var(--border-hairline)] text-[13px]">
           {/* Section 1: Display & Power */}
           <div className="py-2">
-            <div className="px-5 py-2 text-[11px] text-[var(--text-secondary)]">화면 및 현장 환경</div>
+            <div className="px-5 py-2 text-[11px] text-[var(--text-secondary)]">
+              {t(locale, 'drawerSectionDisplay')}
+            </div>
+
+            {/* Language 3-Way Selector (Auto / 한국어 / EN) */}
+            {onChangeLocaleSetting && (
+              <div className="px-5 py-2.5 flex items-center justify-between gap-3">
+                <span className="text-[var(--text-primary)] shrink-0">
+                  {t(locale, 'drawerLanguage')}
+                </span>
+                <div className="inline-flex items-center gap-3 text-xs shrink-0">
+                  {(
+                    [
+                      { id: 'auto', label: t(locale, 'langAuto') },
+                      { id: 'ko', label: t(locale, 'langKo') },
+                      { id: 'en', label: t(locale, 'langEn') },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={localeSetting === opt.id}
+                      onClick={() => onChangeLocaleSetting(opt.id)}
+                      className={`pb-0.5 border-b transition whitespace-nowrap ${
+                        localeSetting === opt.id
+                          ? 'border-[var(--accent)] text-[var(--accent)]'
+                          : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="px-5 py-2.5 flex items-center justify-between gap-3">
               <span className="text-[var(--text-primary)] flex items-center gap-2">
@@ -335,19 +377,19 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                 ) : (
                   <Moon className="w-4 h-4 text-[var(--text-secondary)]" />
                 )}
-                <span>화면 테마</span>
+                <span>{t(locale, 'drawerTheme')}</span>
               </span>
               <button
                 type="button"
                 onClick={onToggleTheme}
                 className="text-xs text-[var(--accent)] hover:opacity-80 transition py-1"
               >
-                {theme === 'light' ? '라이트 → 다크' : '다크 → 라이트'}
+                {theme === 'light' ? t(locale, 'themeToDark') : t(locale, 'themeToLight')}
               </button>
             </div>
 
             <div className="px-5 py-2.5 flex items-center justify-between gap-3">
-              <span className="text-[var(--text-primary)]">글자 크기</span>
+              <span className="text-[var(--text-primary)]">{t(locale, 'drawerFontSize')}</span>
               <div className="inline-flex items-center gap-3 text-xs">
                 <button
                   type="button"
@@ -359,7 +401,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                       : 'border-transparent text-[var(--text-secondary)]'
                   }`}
                 >
-                  보통
+                  {t(locale, 'fontNormal')}
                 </button>
                 <button
                   type="button"
@@ -371,15 +413,17 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                       : 'border-transparent text-[var(--text-secondary)]'
                   }`}
                 >
-                  크게
+                  {t(locale, 'fontLarge')}
                 </button>
               </div>
             </div>
 
             <div className="px-5 py-2.5 flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <span className="text-[var(--text-primary)] block">저전력 현장 모드</span>
-                <span className="text-[11px] text-[var(--text-secondary)]">진동·음성·모션 절약</span>
+                <span className="text-[var(--text-primary)] block">{t(locale, 'drawerLowPower')}</span>
+                <span className="text-[11px] text-[var(--text-secondary)]">
+                  {t(locale, 'drawerLowPowerSub')}
+                </span>
               </div>
               <div className="inline-flex items-center gap-3 text-xs shrink-0">
                 <button
@@ -392,7 +436,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                       : 'border-transparent text-[var(--text-secondary)]'
                   }`}
                 >
-                  꺼짐
+                  {t(locale, 'toggleOff')}
                 </button>
                 <button
                   type="button"
@@ -404,7 +448,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                       : 'border-transparent text-[var(--text-secondary)]'
                   }`}
                 >
-                  켜짐
+                  {t(locale, 'toggleOn')}
                 </button>
               </div>
             </div>
@@ -412,13 +456,13 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
             {/* Screen Wake Lock Toggle Row */}
             <div className="px-5 py-2.5 flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <span className="text-[var(--text-primary)] block">화면 켜둠 유지</span>
+                <span className="text-[var(--text-primary)] block">{t(locale, 'drawerWakeLock')}</span>
                 <span className="text-[11px] text-[var(--text-secondary)]">
                   {!wakeLockSupported
-                    ? '미지원 기기'
+                    ? t(locale, 'drawerWakeLockUnsupported')
                     : lowPowerMode
-                    ? '저전력 모드 연동 꺼짐'
-                    : '판별·비교 중 자동 꺼짐 방지'}
+                    ? t(locale, 'drawerWakeLockLowPower')
+                    : t(locale, 'drawerWakeLockSub')}
                 </span>
               </div>
               {wakeLockSupported ? (
@@ -433,7 +477,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                         : 'border-transparent text-[var(--text-secondary)]'
                     }`}
                   >
-                    꺼짐
+                    {t(locale, 'toggleOff')}
                   </button>
                   <button
                     type="button"
@@ -446,11 +490,13 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                         : 'border-transparent text-[var(--text-secondary)]'
                     }`}
                   >
-                    켜짐
+                    {t(locale, 'toggleOn')}
                   </button>
                 </div>
               ) : (
-                <span className="text-[11px] text-[var(--text-tertiary)] shrink-0">비활성</span>
+                <span className="text-[11px] text-[var(--text-tertiary)] shrink-0">
+                  {t(locale, 'toggleOff')}
+                </span>
               )}
             </div>
 
@@ -460,10 +506,12 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                 <div className="min-w-0">
                   <span className="text-[var(--text-primary)] flex items-center gap-2">
                     <KeyRound className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
-                    <span>Gemini API 키</span>
+                    <span>{t(locale, 'drawerApiKey')}</span>
                   </span>
                   <span className="text-[11px] tabular-nums text-[var(--text-secondary)] block pl-6 mt-0.5 truncate">
-                    {storedApiKey ? `설정됨 (${maskGeminiApiKey(storedApiKey)})` : '미설정'}
+                    {storedApiKey
+                      ? `${locale === 'en' ? 'Set' : '설정됨'} (${maskGeminiApiKey(storedApiKey)})`
+                      : t(locale, 'apiKeyUnset')}
                   </span>
                 </div>
                 <div className="inline-flex items-center gap-2.5 text-xs shrink-0">
@@ -475,7 +523,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                     }}
                     className="text-[var(--accent)] hover:opacity-80 transition py-1"
                   >
-                    {storedApiKey ? '변경' : '등록'}
+                    {storedApiKey ? t(locale, 'apiKeyChange') : t(locale, 'apiKeyRegister')}
                   </button>
                   {storedApiKey && (
                     <button
@@ -485,11 +533,15 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                         setStoredApiKey('');
                         setApiKeyEditing(false);
                         setApiKeyDraft('');
-                        onShowToast?.('저장된 Gemini API 키를 삭제했습니다.');
+                        onShowToast?.(
+                          locale === 'en'
+                            ? 'Removed saved Gemini API key.'
+                            : '저장된 Gemini API 키를 삭제했습니다.'
+                        );
                       }}
                       className="text-[var(--safe-toxic)] hover:opacity-80 transition py-1"
                     >
-                      삭제
+                      {t(locale, 'apiKeyDelete')}
                     </button>
                   )}
                 </div>
@@ -507,10 +559,16 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                         setStoredApiKey(apiKeyDraft.trim());
                         setApiKeyDraft('');
                         setApiKeyEditing(false);
-                        onShowToast?.('Gemini API 키가 기기 로컬에 안전하게 저장되었습니다.');
+                        onShowToast?.(
+                          locale === 'en'
+                            ? 'Gemini API key saved locally.'
+                            : 'Gemini API 키가 기기 로컬에 안전하게 저장되었습니다.'
+                        );
                       }
                     }}
-                    placeholder="새 API 키 입력 (기기 내 저장)"
+                    placeholder={
+                      locale === 'en' ? 'Enter API key (local only)' : '새 API 키 입력 (기기 내 저장)'
+                    }
                     autoComplete="off"
                     className="flex-1 min-w-0 bg-[var(--bg-inset)] border border-[var(--border-hairline)] rounded-md px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent)]"
                   />
@@ -523,11 +581,15 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                       setStoredApiKey(apiKeyDraft.trim());
                       setApiKeyDraft('');
                       setApiKeyEditing(false);
-                      onShowToast?.('Gemini API 키가 기기 로컬에 안전하게 저장되었습니다.');
+                      onShowToast?.(
+                        locale === 'en'
+                          ? 'Gemini API key saved locally.'
+                          : 'Gemini API 키가 기기 로컬에 안전하게 저장되었습니다.'
+                      );
                     }}
                     className="px-2.5 py-1.5 rounded-md bg-[var(--accent)] text-white btn-accent-solid text-[11px] disabled:opacity-40 shrink-0 transition"
                   >
-                    저장
+                    {t(locale, 'saveBtn')}
                   </button>
                   <button
                     type="button"
@@ -537,7 +599,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                     }}
                     className="px-2 py-1.5 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0 transition"
                   >
-                    취소
+                    {t(locale, 'cancelBtn')}
                   </button>
                 </div>
               )}
@@ -546,7 +608,9 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
 
           {/* Section 2: Queue & Data Backup */}
           <div className="py-2">
-            <div className="px-5 py-2 text-[11px] text-[var(--text-secondary)]">임시 보관 및 데이터 백업</div>
+            <div className="px-5 py-2 text-[11px] text-[var(--text-secondary)]">
+              {t(locale, 'drawerSectionBackup')}
+            </div>
 
             <button
               type="button"
@@ -558,10 +622,10 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
             >
               <span className="flex items-center gap-2 text-[var(--text-primary)]">
                 <Archive className="w-4 h-4 text-[var(--text-secondary)]" />
-                <span>오프라인 임시 보관함</span>
+                <span>{t(locale, 'drawerOfflineQueue')}</span>
               </span>
               <span className="flex items-center gap-1.5 text-xs tabular-nums text-[var(--text-secondary)]">
-                <span>미분석 {pendingQueueCount}건</span>
+                <span>{locale === 'en' ? `${pendingQueueCount} pending` : `미분석 ${pendingQueueCount}건`}</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </span>
             </button>
@@ -574,9 +638,9 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
             >
               <span className="flex items-center gap-2 text-[var(--text-primary)]">
                 <Download className="w-4 h-4 text-[var(--text-secondary)]" />
-                <span>전체 도감 백업 (JSON)</span>
+                <span>{t(locale, 'drawerBackupFull')}</span>
               </span>
-              <span className="text-xs tabular-nums text-[var(--text-secondary)]">{encyclopediaCount}건</span>
+              <span className="text-xs tabular-nums text-[var(--text-secondary)]">{encyclopediaCount}</span>
             </button>
 
             <button
@@ -587,7 +651,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
             >
               <span className="flex items-center gap-2 text-[var(--text-primary)]">
                 <Download className="w-4 h-4 text-[var(--text-secondary)]" />
-                <span>경량 백업 (텍스트·좌표)</span>
+                <span>{t(locale, 'drawerBackupLight')}</span>
               </span>
               <ChevronRight className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
             </button>
@@ -600,7 +664,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
             >
               <span className="flex items-center gap-2 text-[var(--text-primary)]">
                 <Download className="w-4 h-4 text-[var(--text-secondary)]" />
-                <span>CSV 내보내기</span>
+                <span>{t(locale, 'drawerExportCsv')}</span>
               </span>
               <ChevronRight className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
             </button>
@@ -612,7 +676,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
             >
               <span className="flex items-center gap-2 text-[var(--text-primary)]">
                 <FileUp className="w-4 h-4 text-[var(--text-secondary)]" />
-                <span>백업 파일 복원</span>
+                <span>{t(locale, 'drawerRestore')}</span>
               </span>
               <ChevronRight className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
             </button>
@@ -620,14 +684,16 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
             {/* Backup Reminder Interval Setting (14d / 30d / 60d / Off) */}
             {onChangeBackupReminderDays && (
               <div className="px-5 py-2.5 flex items-center justify-between gap-2">
-                <span className="text-[var(--text-primary)] shrink-0">백업 알림 주기</span>
+                <span className="text-[var(--text-primary)] shrink-0">
+                  {t(locale, 'drawerBackupInterval')}
+                </span>
                 <div className="inline-flex items-center gap-2.5 text-xs tabular-nums shrink-0">
                   {(
                     [
-                      { value: 14, label: '14일' },
-                      { value: 30, label: '30일' },
-                      { value: 60, label: '60일' },
-                      { value: 0, label: '끄기' },
+                      { value: 14, label: locale === 'en' ? '14d' : '14일' },
+                      { value: 30, label: locale === 'en' ? '30d' : '30일' },
+                      { value: 60, label: locale === 'en' ? '60d' : '60일' },
+                      { value: 0, label: t(locale, 'toggleOff') },
                     ] as const
                   ).map((opt) => (
                     <button
@@ -652,13 +718,15 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
           {/* Section 3: Diagnostics & Guides (Accordion with Expand/Collapse All) */}
           <div className="py-2">
             <div className="px-5 py-2 flex items-center justify-between">
-              <span className="text-[11px] text-[var(--text-secondary)]">진단 및 현장 안내</span>
+              <span className="text-[11px] text-[var(--text-secondary)]">
+                {t(locale, 'drawerSectionDiag')}
+              </span>
               <button
                 type="button"
                 onClick={handleToggleAllAccordions}
                 className="text-[11px] text-[var(--accent)] hover:opacity-80 transition"
               >
-                {allExpanded ? '모두 접기' : '모두 펼치기'}
+                {allExpanded ? t(locale, 'collapseAll') : t(locale, 'expandAll')}
               </button>
             </div>
 
@@ -670,7 +738,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                 aria-expanded={selfCheckOpen}
                 className="w-full px-5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition"
               >
-                <span className="text-[var(--text-primary)]">출발 전 자가 점검</span>
+                <span className="text-[var(--text-primary)]">{t(locale, 'drawerSelfCheck')}</span>
                 <span className="flex items-center gap-1.5 text-[11px] tabular-nums text-[var(--text-secondary)]">
                   <span>{usedMb}MB · {storageHealthy ? '양호' : '정리 권장'}</span>
                   <ChevronRight
@@ -766,7 +834,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
               >
                 <span className="flex items-center gap-2 text-[var(--text-primary)]">
                   <Clock className="w-4 h-4 text-[var(--text-secondary)]" />
-                  <span>최근 로그 보기</span>
+                  <span>{t(locale, 'drawerRecentLogs')}</span>
                 </span>
                 <span className="flex items-center gap-1.5 text-[11px] tabular-nums text-[var(--text-secondary)]">
                   <span>{recentLogs.length}/5건</span>
@@ -779,7 +847,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                 <div className="px-5 py-2.5 bg-[var(--bg-inset)] border-y border-[var(--border-hairline)]">
                   {recentLogs.length === 0 ? (
                     <p className="text-[11px] text-[var(--text-secondary)]">
-                      기록된 최근 시스템 이벤트가 없습니다.
+                      {t(locale, 'emptyLogsText')}
                     </p>
                   ) : (
                     <ul className="divide-y divide-[var(--border-hairline)]">
@@ -812,7 +880,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
               >
                 <span className="flex items-center gap-2 text-[var(--text-primary)]">
                   <BookOpen className="w-4 h-4 text-[var(--text-secondary)]" />
-                  <span>현장 사용 요약</span>
+                  <span>{t(locale, 'drawerFieldGuide')}</span>
                 </span>
                 <span className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
                   <span>4단계</span>
@@ -840,7 +908,13 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
             >
               <span className="flex items-center gap-2 text-[var(--text-primary)]">
                 <ShieldCheck className="w-4 h-4 text-[var(--text-secondary)]" />
-                <span>{checkingIntegrity ? '저장 데이터 점검 중...' : '저장 데이터 무결성 점검'}</span>
+                <span>
+                  {checkingIntegrity
+                    ? locale === 'en'
+                      ? 'Checking data...'
+                      : '저장 데이터 점검 중...'
+                    : t(locale, 'drawerIntegrity')}
+                </span>
               </span>
               <span className="text-[11px] tabular-nums text-[var(--text-secondary)]">
                 {integrityResult
@@ -852,7 +926,9 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
 
           {/* Section 4: Safety & Maintenance */}
           <div className="py-2">
-            <div className="px-5 py-2 text-[11px] text-[var(--text-secondary)]">안전 및 초기화</div>
+            <div className="px-5 py-2 text-[11px] text-[var(--text-secondary)]">
+              {t(locale, 'drawerSectionSafety')}
+            </div>
 
             {onOpenCompanionSafety && (
               <button
@@ -865,7 +941,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
               >
                 <span className="flex items-center gap-2 text-[var(--accent)]">
                   <Radio className="w-4 h-4 shrink-0" />
-                  <span>동행 안전 · 비상 신호</span>
+                  <span>{t(locale, 'drawerCompanionSafety')}</span>
                 </span>
                 <ChevronRight className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0" />
               </button>
@@ -881,7 +957,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
             >
               <span className="flex items-center gap-2 text-[var(--safe-toxic)]">
                 <PhoneCall className="w-4 h-4" />
-                <span>응급 대처 안내 (오프라인 119)</span>
+                <span>{t(locale, 'drawerEmergency119')}</span>
               </span>
               <ChevronRight className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
             </button>
@@ -896,7 +972,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
             >
               <span className="flex items-center gap-2 text-[var(--text-primary)]">
                 <ShieldAlert className="w-4 h-4 text-[var(--text-secondary)]" />
-                <span>안전 면책 안내 다시 보기</span>
+                <span>{t(locale, 'drawerDisclaimer')}</span>
               </span>
               <ChevronRight className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
             </button>
@@ -909,9 +985,9 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
             >
               <span className="flex items-center gap-2 text-[var(--text-primary)]">
                 <Trash2 className="w-4 h-4 text-[var(--text-secondary)]" />
-                <span>검색 캐시 비우기</span>
+                <span>{t(locale, 'drawerClearCache')}</span>
               </span>
-              <span className="text-[11px] tabular-nums text-[var(--text-secondary)]">{searchCacheCount}건</span>
+              <span className="text-[11px] tabular-nums text-[var(--text-secondary)]">{searchCacheCount}</span>
             </button>
 
             <button
@@ -922,9 +998,9 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
             >
               <span className="flex items-center gap-2 text-[var(--text-primary)]">
                 <Trash2 className="w-4 h-4 text-[var(--text-secondary)]" />
-                <span>임시 보관함 비우기</span>
+                <span>{t(locale, 'drawerClearQueue')}</span>
               </span>
-              <span className="text-[11px] tabular-nums text-[var(--text-secondary)]">{totalQueueCount}건</span>
+              <span className="text-[11px] tabular-nums text-[var(--text-secondary)]">{totalQueueCount}</span>
             </button>
 
             <button
@@ -934,7 +1010,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
             >
               <span className="flex items-center gap-2 text-[var(--text-primary)]">
                 <RefreshCw className="w-4 h-4 text-[var(--text-secondary)]" />
-                <span>화면 설정 초기화</span>
+                <span>{t(locale, 'drawerResetDisplay')}</span>
               </span>
               <ChevronRight className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
             </button>
@@ -960,11 +1036,11 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                 onClick={handleCheckLatestVersion}
                 className="text-[11px] text-[var(--accent)] hover:opacity-80 disabled:opacity-40 transition shrink-0"
               >
-                {updatingApp ? '갱신 중...' : '최신 버전 확인'}
+                {updatingApp ? t(locale, 'drawerUpdating') : t(locale, 'drawerCheckUpdate')}
               </button>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <span>최근 백업</span>
+              <span>{t(locale, 'drawerLastBackup')}</span>
               <span className="tabular-nums truncate">{lastBackupLabel}</span>
             </div>
           </div>
