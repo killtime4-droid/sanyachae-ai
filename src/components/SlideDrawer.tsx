@@ -52,6 +52,9 @@ export interface SlideDrawerProps {
   onChangeFontScale: (scale: 'normal' | 'large') => void;
   lowPowerMode: boolean;
   onToggleLowPowerMode: (enabled: boolean) => void;
+  wakeLockSupported?: boolean;
+  wakeLockEnabled?: boolean;
+  onToggleWakeLock?: (enabled: boolean) => void;
   encyclopediaCount: number;
   searchCacheCount: number;
   pendingQueueCount: number;
@@ -81,6 +84,9 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
   onChangeFontScale,
   lowPowerMode,
   onToggleLowPowerMode,
+  wakeLockSupported = false,
+  wakeLockEnabled = false,
+  onToggleWakeLock,
   encyclopediaCount,
   searchCacheCount,
   pendingQueueCount,
@@ -183,7 +189,9 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
   if (!open) return null;
 
   const usedBytes = measureLocalStorageBytes();
+  const usedKb = Math.round(usedBytes / 1024);
   const usedMb = (usedBytes / (1024 * 1024)).toFixed(2);
+  const usedDisplayLabel = usedBytes < 1024 * 1024 ? `${usedKb} KB` : `${usedMb} MB`;
   const usagePct = Math.min(100, Math.round((usedBytes / ESTIMATED_LOCAL_STORAGE_QUOTA_BYTES) * 100));
   const gpsSupported = typeof navigator !== 'undefined' && 'geolocation' in navigator;
   const ttsSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
@@ -388,6 +396,51 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                   켜짐
                 </button>
               </div>
+            </div>
+
+            {/* Screen Wake Lock Toggle Row */}
+            <div className="px-5 py-2.5 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <span className="text-[var(--text-primary)] block">화면 켜둠 유지</span>
+                <span className="text-[11px] text-[var(--text-secondary)]">
+                  {!wakeLockSupported
+                    ? '미지원 기기'
+                    : lowPowerMode
+                    ? '저전력 모드 연동 꺼짐'
+                    : '판별·비교 중 자동 꺼짐 방지'}
+                </span>
+              </div>
+              {wakeLockSupported ? (
+                <div className="inline-flex items-center gap-3 text-xs shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onToggleWakeLock?.(false)}
+                    aria-pressed={!wakeLockEnabled || lowPowerMode}
+                    className={`pb-0.5 border-b transition ${
+                      !wakeLockEnabled || lowPowerMode
+                        ? 'border-[var(--accent)] text-[var(--accent)]'
+                        : 'border-transparent text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    꺼짐
+                  </button>
+                  <button
+                    type="button"
+                    disabled={lowPowerMode}
+                    onClick={() => onToggleWakeLock?.(true)}
+                    aria-pressed={wakeLockEnabled && !lowPowerMode}
+                    className={`pb-0.5 border-b transition disabled:opacity-40 ${
+                      wakeLockEnabled && !lowPowerMode
+                        ? 'border-[var(--accent)] text-[var(--accent)]'
+                        : 'border-transparent text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    켜짐
+                  </button>
+                </div>
+              ) : (
+                <span className="text-[11px] text-[var(--text-tertiary)] shrink-0">비활성</span>
+              )}
             </div>
 
             {/* Gemini API Key Safe Management Row */}
@@ -623,11 +676,35 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                       {gpsSupported ? '지원' : '미지원'} · {ttsSupported ? '지원' : '미지원'}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between py-0.5">
-                    <span className="text-[var(--text-secondary)]">로컬 저장공간</span>
-                    <span className="tabular-nums text-[var(--text-primary)]">
-                      {usedMb} MB / 5 MB ({usagePct}%)
-                    </span>
+                  <div className="flex flex-col gap-1.5 py-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[var(--text-secondary)]">로컬 저장공간</span>
+                      <span className="tabular-nums text-[var(--text-primary)]">
+                        {usedDisplayLabel} / 5 MB ({usagePct}%)
+                      </span>
+                    </div>
+                    <svg
+                      viewBox="0 0 200 4"
+                      preserveAspectRatio="none"
+                      className="w-full h-1 block rounded-full overflow-hidden"
+                      role="img"
+                      aria-label={`로컬 저장공간 사용률 ${usagePct}%`}
+                    >
+                      <rect x="0" y="0" width="200" height="4" rx="2" fill="var(--border-hairline)" />
+                      <rect
+                        x="0"
+                        y="0"
+                        width={Math.max(usedBytes > 0 ? 4 : 0, Math.round((usagePct / 100) * 200))}
+                        height="4"
+                        rx="2"
+                        fill={usagePct >= 80 ? 'var(--safe-caution)' : 'var(--accent)'}
+                      />
+                    </svg>
+                    {usagePct >= 80 && (
+                      <span className="text-[11px] text-[var(--safe-caution)]">
+                        백업 및 정리 권장
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center justify-between py-0.5">
                     <span className="text-[var(--text-secondary)]">검색 캐시</span>

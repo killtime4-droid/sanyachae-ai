@@ -4718,6 +4718,9 @@ export default function App() {
   const [theme, setTheme] = useState<AppTheme>(() => getInitialTheme());
   const [fontScale, setFontScale] = useState<AppFontScale>(() => getInitialFontScale());
   const [lowPowerMode, setLowPowerMode] = useState<boolean>(() => getInitialLowPowerMode());
+  const wakeLockSupported = typeof navigator !== 'undefined' && 'wakeLock' in navigator;
+  const [wakeLockEnabled, setWakeLockEnabled] = useState<boolean>(false);
+  const wakeLockSentinelRef = useRef<{ release: () => Promise<void> } | null>(null);
   const [lightboxImage, setLightboxImage] = useState<LightboxImageData | null>(null);
 
   useEffect(() => {
@@ -4763,7 +4766,57 @@ export default function App() {
     } catch {
       // ignore
     }
-  }, [lowPowerMode]);
+    if (lowPowerMode && wakeLockEnabled) {
+      setWakeLockEnabled(false);
+    }
+  }, [lowPowerMode, wakeLockEnabled]);
+
+  useEffect(() => {
+    const releaseWakeLock = () => {
+      if (wakeLockSentinelRef.current) {
+        wakeLockSentinelRef.current.release().catch(() => {});
+        wakeLockSentinelRef.current = null;
+      }
+    };
+
+    if (!wakeLockEnabled || lowPowerMode || !wakeLockSupported) {
+      releaseWakeLock();
+      return;
+    }
+
+    let cancelled = false;
+    const acquireWakeLock = async () => {
+      try {
+        const nav = navigator as Navigator & {
+          wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
+        };
+        if (!nav.wakeLock || cancelled) return;
+        const sentinel = await nav.wakeLock.request('screen');
+        if (cancelled) {
+          sentinel.release().catch(() => {});
+          return;
+        }
+        wakeLockSentinelRef.current = sentinel;
+      } catch {
+        // Ignore permission or battery-saver rejection silently
+      }
+    };
+
+    acquireWakeLock();
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && wakeLockEnabled && !lowPowerMode) {
+        acquireWakeLock();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      releaseWakeLock();
+    };
+  }, [wakeLockEnabled, lowPowerMode, wakeLockSupported]);
 
   useEffect(() => {
     const handleOnline = async () => {
@@ -4772,8 +4825,7 @@ export default function App() {
         wasOfflineRef.current = false;
         const items = await getOfflineQueue();
         setOfflineQueue(items);
-        const pendingCount = items.filter((item) => !item.analyzed).length;
-        if (pendingCount > 0) {
+        if (items.length > 0) {
           setShowQueueRecoveryBanner(true);
         }
       }
@@ -5931,15 +5983,15 @@ export default function App() {
       {/* Network Offline / Queue Recovery Strip (Hidden cleanly during normal online state) */}
       {(!isOnline ||
         offlineQueue.filter((i) => !i.analyzed).length > 0 ||
-        (isOnline && showQueueRecoveryBanner)) && (
-        <div className="bg-[#11161D] border-b border-white/[0.06] px-4 py-1.5">
-          <div className="max-w-md mx-auto flex flex-col gap-1.5">
+        (isOnline && showQueueRecoveryBanner && offlineQueue.length > 0)) && (
+        <div className="bg-[var(--bg-canvas)] border-b border-[var(--border-hairline)] px-4">
+          <div className="max-w-md mx-auto flex flex-col divide-y divide-[var(--border-hairline)]">
             {(!isOnline || offlineQueue.filter((i) => !i.analyzed).length > 0) && (
-              <div className="flex items-center justify-between text-[11px]">
+              <div className="py-1.5 flex items-center justify-between text-[11px]">
                 <div className="flex items-center gap-1.5">
                   {!isOnline && (
-                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-400/25 text-amber-200/90 font-medium">
-                      <WifiOff className="w-3 h-3 text-amber-400/90" />
+                    <span className="inline-flex items-center gap-1 text-[var(--safe-caution)]">
+                      <WifiOff className="w-3 h-3" />
                       <span>오프라인 모드</span>
                     </span>
                   )}
@@ -5948,7 +6000,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setActiveTab('queue')}
-                    className="text-[11px] text-amber-300/90 hover:text-amber-200 transition flex items-center gap-1"
+                    className="text-[11px] tabular-nums text-[var(--safe-caution)] hover:opacity-80 transition flex items-center gap-1"
                   >
                     <Archive className="w-3 h-3" />
                     <span>대기 사진 {offlineQueue.filter((i) => !i.analyzed).length}건</span>
@@ -5957,34 +6009,37 @@ export default function App() {
               </div>
             )}
 
-            {isOnline &&
-              showQueueRecoveryBanner &&
-              offlineQueue.filter((i) => !i.analyzed).length > 0 && (
-                <div className="flex items-center justify-between gap-2 bg-[#162620] border border-emerald-400/25 rounded-xl px-3 py-2 text-xs text-emerald-200 animate-fadeIn">
+            {isOnline && showQueueRecoveryBanner && offlineQueue.length > 0 && (
+              <div className="py-2 flex items-center justify-between gap-2 text-xs animate-fadeIn">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Wifi className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                  <span className="text-[var(--text-primary)] tabular-nums truncate">
+                    임시 보관 {offlineQueue.length}건 · 연결 복구됨
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={() => {
                       setActiveTab('queue');
                       setShowQueueRecoveryBanner(false);
                     }}
-                    className="flex items-center gap-2 text-left flex-1 font-medium hover:text-white transition"
+                    className="text-xs text-[var(--accent)] hover:opacity-80 transition whitespace-nowrap"
                   >
-                    <Wifi className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <span>
-                      연결 복구됨 · 임시 보관함 {offlineQueue.filter((i) => !i.analyzed).length}건 분석하러 가기
-                    </span>
-                    <ChevronRight className="w-3.5 h-3.5 text-emerald-300 shrink-0 ml-auto" />
+                    보관함 열기
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowQueueRecoveryBanner(false)}
-                    className="p-1 rounded-lg hover:bg-white/[0.06] text-emerald-300/80 hover:text-white transition shrink-0"
+                    className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition"
                     title="닫기"
+                    aria-label="온라인 복귀 안내 닫기"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
-              )}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -6044,10 +6099,27 @@ export default function App() {
             lowPowerMode={lowPowerMode}
             onToggleLowPowerMode={(enabled) => {
               setLowPowerMode(enabled);
+              if (enabled && wakeLockEnabled) {
+                setWakeLockEnabled(false);
+              }
               showToast(
                 enabled
-                  ? '저전력 현장 모드가 켜졌습니다 (진동·자동 음성·애니메이션 최소화).'
+                  ? '저전력 현장 모드가 켜졌습니다 (진동·자동 음성·화면 켜둠 유지 해제).'
                   : '저전력 현장 모드가 꺼졌습니다.'
+              );
+            }}
+            wakeLockSupported={wakeLockSupported}
+            wakeLockEnabled={wakeLockEnabled}
+            onToggleWakeLock={(enabled) => {
+              if (enabled && lowPowerMode) {
+                showToast('저전력 현장 모드가 켜져 있어 화면 켜둠 유지를 켤 수 없습니다.');
+                return;
+              }
+              setWakeLockEnabled(enabled);
+              showToast(
+                enabled
+                  ? '화면 켜둠 유지(Wake Lock)가 켜졌습니다.'
+                  : '화면 켜둠 유지가 꺼졌습니다.'
               );
             }}
             onOpenQueueTab={() => setActiveTab('queue')}
