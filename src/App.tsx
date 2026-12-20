@@ -97,6 +97,15 @@ import {
   OFFLINE_TOXIC_REFERENCE_PAIRS,
   findMatchedOfflineToxicName,
 } from './utils/offlineToxicReference.ts';
+import {
+  findLocalSpeciesMatch,
+  type LocalSpeciesEntry,
+} from './data/speciesDb.ts';
+import {
+  fetchPublicWikiSummary,
+  clearWikiCache,
+  type PublicWikiSummary,
+} from './utils/wikiPublicClient.ts';
 import { recordSystemEvent } from './utils/systemEventLog.ts';
 import {
   AppLocaleSetting,
@@ -765,6 +774,161 @@ interface WildEdibleResult {
   key_traits?: string[] | null;
   disclaimer: string;
   related_candidates: string[];
+  data_source?: 'local_db' | 'public_wiki' | 'ai_scan';
+  image_url?: string | null;
+  image_credit?: string | null;
+  wiki_query?: string | null;
+  wiki_page_url?: string | null;
+}
+
+function buildResultFromLocalSpecies(
+  entry: LocalSpeciesEntry,
+  locale: ResolvedLocale
+): WildEdibleResult {
+  const en = locale === 'en';
+  const name = en ? entry.nameEn : entry.nameKo;
+  const categoryMap: Record<LocalSpeciesEntry['category'], string> = {
+    '산나물': en ? 'Wild Vegetable' : '산나물',
+    '약초': en ? 'Medicinal Herb' : '약초',
+    '버섯': en ? 'Mushroom' : '버섯',
+    '독초': en ? 'Toxic Plant' : '독초',
+    '독버섯': en ? 'Toxic Mushroom' : '독버섯',
+  };
+  const lookalike = en ? entry.lookalikeEn : entry.lookalikeKo;
+  const distinguish = en ? entry.distinguishEn : entry.distinguishKo;
+  const summary = en ? entry.summaryEn : entry.summaryKo;
+  const isToxic = entry.safetyLevel === 'TOXIC';
+  const isCaution = entry.safetyLevel === 'CAUTION';
+
+  return {
+    name,
+    scientific_name: entry.scientificName,
+    category: categoryMap[entry.category] || entry.category,
+    status: entry.safetyLevel,
+    confidence: 100,
+    basis: summary,
+    similar_toxic_name: lookalike || null,
+    similar_toxic_warning: isToxic
+      ? en
+        ? `TOXIC SPECIES — Often confused with ${lookalike}. Key distinction: ${distinguish}`
+        : `맹독성 주의 — ${lookalike} 등과 혼동하기 쉽습니다. 핵심 구별점: ${distinguish}`
+      : en
+      ? `Watch for look-alike: ${lookalike}. Key distinction: ${distinguish}`
+      : `혼동 주의 대상: ${lookalike}. 핵심 구별점: ${distinguish}`,
+    key_traits: [distinguish],
+    detailed_info: {
+      season: (en ? entry.seasonEn : entry.seasonKo) || (en ? 'Seasonal check required' : '계절별 생육 상태 확인 필요'),
+      habitat: (en ? entry.habitatEn : entry.habitatKo) || (en ? 'Mountain forests and valleys' : '산지 및 숲속'),
+      efficacy: summary,
+      side_effects: isToxic
+        ? en
+          ? 'Do NOT consume or touch carelessly. Seek immediate medical care (119 / emergency) if ingested.'
+          : '절대 섭취하거나 맨손으로 무리하게 접촉하지 마세요. 오식 의심 시 즉시 119 및 의료기관에 연락하세요.'
+        : isCaution
+        ? en
+          ? 'Must be properly processed/cooked or consumed only in moderate amounts. Verify species 100% first.'
+          : '반드시 정확한 손질·가열 과정을 거치거나 적정량만 섭취하세요. 100% 확신할 때만 이용하세요.'
+        : en
+        ? 'Individual allergies or misidentification with toxic look-alikes may cause harm. Always verify leaf, scent, and habitat.'
+        : '유사 독초·독버섯과의 혼동 및 개인 알레르기 반응에 주의하세요. 잎·향·서식지를 반드시 교차 확인하세요.',
+      storage: en
+        ? 'Store fresh specimens cool and check local field guide before any culinary use.'
+        : '채취 후 신선 보관하며, 식용 전 반드시 도감과 현장 특징을 재확인하세요.',
+    },
+    preparation: {
+      summary: isToxic
+        ? en
+          ? 'INEDIBLE / TOXIC — Do not prepare or consume.'
+          : '식용 불가(독성) — 절대 조리하거나 섭취하지 마세요.'
+        : (en ? entry.prepEn : entry.prepKo) ||
+          (en
+            ? 'Wash thoroughly and blanch or cook completely before eating.'
+            : '깨끗이 씻은 뒤 충분히 데치거나 익혀서 조리하세요.'),
+      boiling_time_seconds: isToxic ? 0 : isCaution ? 90 : 30,
+      soaking_time_minutes: isToxic ? 0 : isCaution ? 120 : 10,
+      warnings: isToxic
+        ? en
+          ? 'Fatal or severe poisoning risk. Never ingest.'
+          : '심각한 중독 위험이 있어 절대 섭취 금지입니다.'
+        : en
+        ? `Always distinguish from: ${lookalike}`
+        : `반드시 구별할 대상: ${lookalike}`,
+    },
+    disclaimer: en
+      ? 'Built-in offline field guide entry. Never consume wild plants or mushrooms without 100% expert verification.'
+      : '내장 로컬 도감 DB 정보입니다. 야생 식물·버섯은 100% 확신 및 전문가 확인 없이 절대 섭취하지 마세요.',
+    related_candidates: [],
+    data_source: 'local_db',
+    image_url: entry.imageUrl || null,
+    image_credit: entry.imageUrl ? 'Wikimedia/Wikipedia' : null,
+    wiki_query: en ? entry.wikiQueryEn : entry.wikiQueryKo,
+  };
+}
+
+function buildResultFromPublicWiki(
+  summary: PublicWikiSummary,
+  query: string,
+  locale: ResolvedLocale
+): WildEdibleResult {
+  const en = locale === 'en';
+  const combined = `${summary.title} ${summary.extract} ${summary.description || ''}`.toLowerCase();
+  const toxicKeywords = [
+    '독초',
+    '독버섯',
+    '맹독',
+    '유독',
+    '치명적',
+    'poisonous',
+    'toxic',
+    'deadly',
+    'lethal',
+    'venomous',
+  ];
+  const isToxicHint = toxicKeywords.some((kw) => combined.includes(kw));
+
+  return {
+    name: summary.title || query,
+    scientific_name: summary.description || '',
+    category: en ? 'Public Encyclopedia' : '공개 백과',
+    status: isToxicHint ? 'TOXIC' : 'CAUTION',
+    confidence: 70,
+    basis: summary.extract,
+    similar_toxic_warning: isToxicHint
+      ? en
+        ? 'Public encyclopedia mentions toxicity or poisoning hazards. Do NOT consume.'
+        : '공개 백과 설명에 독성·중독 위험이 언급되어 있습니다. 절대 섭취하지 마세요.'
+      : en
+      ? 'General encyclopedia summary only — edibility and toxic look-alikes are NOT fully verified. Use Deep AI Analysis or expert guides before any foraging.'
+      : '일반 공개 백과 요약 정보입니다. 식용 가능 여부와 유사 독초 구별은 반드시 [AI 정밀 분석] 및 전문가 도감으로 추가 확인하세요.',
+    detailed_info: {
+      season: en ? 'Check regional field guide' : '지역·계절별 현장 도감 확인 필요',
+      habitat: summary.description || (en ? 'See encyclopedia summary above' : '상단 백과 요약 참고'),
+      efficacy: summary.extract,
+      side_effects: en
+        ? 'Public encyclopedia summaries do not guarantee edibility or safety.'
+        : '공개 백과 요약만으로 식용 안전성을 보장할 수 없습니다.',
+      storage: en ? 'Not specified in public summary.' : '공개 백과 요약에 보관 정보 없음',
+    },
+    preparation: {
+      summary: en
+        ? 'Not verified for consumption from encyclopedia summary alone.'
+        : '공개 백과 정보만으로는 식용 손질법을 단정할 수 없습니다. 필요 시 [AI 정밀 분석]을 실행하세요.',
+      boiling_time_seconds: 0,
+      soaking_time_minutes: 0,
+      warnings: en
+        ? 'Source: Wikipedia / Wikimedia. Verify with an expert before consumption.'
+        : '출처: Wikipedia / Wikimedia. 섭취 전 반드시 전문가 확인이 필요합니다.',
+    },
+    disclaimer: en
+      ? 'Fetched from free Public Wiki (Wikimedia/Wikipedia). For detailed toxicity and look-alike checks, tap Deep AI Analysis.'
+      : '무료 공개 백과(Wikimedia/Wikipedia)에서 불러온 정보입니다. 정밀 독성·유사종 비교는 [AI 정밀 분석]을 이용해 주세요.',
+    related_candidates: [],
+    data_source: 'public_wiki',
+    image_url: summary.thumbnailUrl || null,
+    image_credit: summary.thumbnailUrl ? summary.sourceCredit : null,
+    wiki_query: summary.title || query,
+    wiki_page_url: summary.pageUrl || null,
+  };
 }
 
 interface SectionOpenState {
@@ -1269,6 +1433,9 @@ interface WikiImageProps {
   accent?: 'emerald' | 'rose';
   confidence?: number;
   compact?: boolean;
+  preferredImageUrl?: string | null;
+  wikiQuery?: string | null;
+  locale?: ResolvedLocale;
 }
 
 const WikiReferenceImage: React.FC<WikiImageProps> = ({
@@ -1278,17 +1445,41 @@ const WikiReferenceImage: React.FC<WikiImageProps> = ({
   badgeTitle,
   accent = 'emerald',
   confidence,
-  compact = false
+  compact = false,
+  preferredImageUrl,
+  wikiQuery,
+  locale = 'ko',
 }) => {
-  const [imageUrl, setImageUrl] = useState<string | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [imageUrl, setImageUrl] = useState<string | null>(preferredImageUrl || null);
+  const [loading, setLoading] = useState<boolean>(!preferredImageUrl);
   const openLightbox = React.useContext(ImageLightboxContext);
+  const en = locale === 'en';
 
   useEffect(() => {
     let isCancelled = false;
-    setLoading(true);
+    if (preferredImageUrl) {
+      setImageUrl(preferredImageUrl);
+      setLoading(false);
+      return () => {
+        isCancelled = true;
+      };
+    }
 
-    fetchWikiImage(scientificName, commonName)
+    setLoading(true);
+    const lookupTitle = (wikiQuery || commonName || scientificName || '').trim();
+    const resolveImage = async () => {
+      if (lookupTitle) {
+        const wikiHit = await fetchPublicWikiSummary(lookupTitle, locale, {
+          fallbackQuery: scientificName || commonName,
+        });
+        if (wikiHit?.summary?.thumbnailUrl) {
+          return wikiHit.summary.thumbnailUrl;
+        }
+      }
+      return fetchWikiImage(scientificName, commonName);
+    };
+
+    resolveImage()
       .then((url) => {
         if (!isCancelled) {
           setImageUrl(url);
@@ -1305,7 +1496,7 @@ const WikiReferenceImage: React.FC<WikiImageProps> = ({
     return () => {
       isCancelled = true;
     };
-  }, [scientificName, commonName]);
+  }, [scientificName, commonName, preferredImageUrl, wikiQuery, locale]);
 
   const confStyle = confidence !== undefined ? getConfidenceStyle(confidence) : null;
   const heightClass = compact ? 'h-36 sm:h-44' : 'h-52 sm:h-64';
@@ -1313,16 +1504,22 @@ const WikiReferenceImage: React.FC<WikiImageProps> = ({
   if (loading) {
     return (
       <div
-        className={`relative w-full ${heightClass} rounded-2xl bg-[#14171d] border ${
-          accent === 'rose' ? 'border-rose-500/20' : 'border-white/[0.08]'
-        } flex flex-col items-center justify-center gap-2 overflow-hidden shadow-lg`}
+        className={`relative w-full ${heightClass} rounded-xl border ${
+          accent === 'rose' ? 'border-rose-500/25' : 'border-[var(--border)]'
+        } bg-[var(--surface-soft)] flex flex-col items-center justify-center gap-2 overflow-hidden`}
       >
-        <div className="w-10 h-10 rounded-2xl bg-slate-800/80 flex items-center justify-center text-slate-400 animate-pulse border border-slate-700/50">
-          <ImageIcon className="w-5 h-5 text-slate-400" />
+        <div className="w-9 h-9 rounded-lg border border-[var(--border)] flex items-center justify-center text-[var(--fg-muted)] animate-pulse">
+          <ImageIcon className="w-4 h-4" />
         </div>
         <div className="flex flex-col items-center gap-0.5 px-2 text-center">
-          <p className="text-[11px] font-semibold text-slate-300 animate-pulse">표본 사진 대조 중...</p>
-          {!compact && <p className="text-[10px] text-slate-500">위키미디어 공용 DB 조회</p>}
+          <p className="text-[11px] font-normal text-[var(--fg)] animate-pulse">
+            {t(locale, 'wikiLoadingPhoto')}
+          </p>
+          {!compact && (
+            <p className="text-[10px] text-[var(--fg-muted)]">
+              {t(locale, 'wikiLoadingSub')}
+            </p>
+          )}
         </div>
       </div>
     );
@@ -1331,17 +1528,57 @@ const WikiReferenceImage: React.FC<WikiImageProps> = ({
   if (!imageUrl) {
     return (
       <div
-        className={`w-full ${compact ? 'py-4' : 'py-5'} px-3 rounded-2xl bg-[#0F141B] border ${
-          accent === 'rose' ? 'border-rose-500/20' : 'border-white/[0.08]'
-        } flex flex-col items-center justify-center text-center gap-1.5`}
+        className={`w-full ${compact ? 'py-4' : 'py-5'} px-4 rounded-xl border ${
+          accent === 'rose' ? 'border-rose-500/25' : 'border-[var(--border)]'
+        } bg-[var(--surface-soft)] flex flex-col items-center justify-center text-center gap-2`}
       >
-        <div className="w-8 h-8 rounded-xl bg-slate-800/60 flex items-center justify-center text-slate-500 border border-slate-700/40">
-          <ImageOff className="w-4 h-4 text-slate-400" />
-        </div>
+        {/* Clean 3-color restrained SVG botanical line-art fallback */}
+        <svg
+          width="44"
+          height="44"
+          viewBox="0 0 48 48"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          aria-hidden="true"
+          className="opacity-85"
+        >
+          <rect
+            x="2"
+            y="2"
+            width="44"
+            height="44"
+            rx="10"
+            stroke="currentColor"
+            strokeOpacity="0.18"
+            strokeWidth="1.2"
+          />
+          <path
+            d="M15 33C15 22 22 14 33 13C32 24 25 32 15 33Z"
+            stroke="#1699B8"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M14 34L27 21"
+            stroke="#1699B8"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+          />
+          <path
+            d="M21 27L21 22M25 23L29 23"
+            stroke="currentColor"
+            strokeOpacity="0.45"
+            strokeWidth="1.2"
+            strokeLinecap="round"
+          />
+        </svg>
         <div>
-          <p className="text-xs text-slate-300 font-medium">참고 표본 사진 없음</p>
-          <p className="text-[10px] text-slate-500 mt-0.5">
-            아래 [구글 이미지 비교 보기] 버튼을 통해 확인하세요.
+          <p className="text-xs text-[var(--fg)] font-normal">
+            {t(locale, 'wikiFallbackPlaceholder')}
+          </p>
+          <p className="text-[11px] text-[var(--fg-muted)] mt-0.5">
+            {t(locale, 'wikiFallbackHint')}
           </p>
         </div>
       </div>
@@ -1357,7 +1594,7 @@ const WikiReferenceImage: React.FC<WikiImageProps> = ({
           src: imageUrl,
           alt: title,
           caption: title,
-          badge: badgeTitle || '위키 표본',
+          badge: badgeTitle || 'Wikimedia/Wikipedia',
         })
       }
       onKeyDown={(e) => {
@@ -1367,42 +1604,44 @@ const WikiReferenceImage: React.FC<WikiImageProps> = ({
             src: imageUrl,
             alt: title,
             caption: title,
-            badge: badgeTitle || '위키 표본',
+            badge: badgeTitle || 'Wikimedia/Wikipedia',
           });
         }
       }}
-      title="클릭하여 크게 보기"
-      className={`relative w-full rounded-2xl overflow-hidden bg-black/50 border cursor-zoom-in ${
-        accent === 'rose' ? 'border-rose-500/35 shadow-rose-950/20' : 'border-white/[0.08] shadow-xl'
-      } group transition-all duration-300`}
+      title={en ? 'Tap to enlarge' : '클릭하여 크게 보기'}
+      className={`relative w-full rounded-xl overflow-hidden bg-black/50 border cursor-zoom-in ${
+        accent === 'rose' ? 'border-rose-500/35' : 'border-[var(--border)]'
+      } group transition-colors`}
     >
       <img
         src={imageUrl}
         alt={title}
-        className={`w-full ${heightClass} object-cover group-hover:scale-105 transition-transform duration-500`}
+        className={`w-full ${heightClass} object-cover group-hover:scale-[1.02] transition-transform duration-300`}
         loading="lazy"
         onError={() => setImageUrl(null)}
       />
-      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-black/40 pointer-events-none" />
+      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-black/35 pointer-events-none" />
 
       {/* Top Source Badge */}
-      <div className="absolute top-2 left-2 flex items-center gap-1.5 bg-black/70 backdrop-blur-md px-2 py-0.5 rounded-lg border border-white/10 text-[10px] text-slate-200 font-medium shadow-md">
-        <BookOpen className={`w-3 h-3 ${accent === 'rose' ? 'text-rose-400' : 'text-emerald-400'}`} />
-        <span className="truncate max-w-[130px]">{badgeTitle || '위키 표본'}</span>
+      <div className="absolute top-2 left-2 flex items-center gap-1.5 bg-black/70 px-2 py-0.5 rounded border border-white/15 text-[10px] text-slate-200 font-normal">
+        <BookOpen className="w-3 h-3 text-[#1699B8]" />
+        <span className="truncate max-w-[160px]">{badgeTitle || 'Wikimedia/Wikipedia'}</span>
       </div>
 
       {/* Top Right Confidence Badge (if confidence passed) */}
       {confStyle && !compact && (
-        <div className="absolute top-2.5 right-2.5 flex items-center gap-1 bg-black/70 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10 text-xs font-mono font-bold shadow-md">
-          <span className={confStyle.textColor}>일치도 {confidence}%</span>
+        <div className="absolute top-2 right-2 flex items-center gap-1 bg-black/70 px-2 py-0.5 rounded border border-white/15 text-[11px] tabular-nums font-normal">
+          <span className={confStyle.textColor}>
+            {en ? `Match ${confidence}%` : `일치도 ${confidence}%`}
+          </span>
         </div>
       )}
 
-      {/* Bottom Title & License Info */}
-      <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between text-xs text-slate-300">
-        <span className="font-semibold text-white drop-shadow truncate text-[11px]">{title}</span>
-        <span className="text-[9px] text-slate-300 bg-black/60 px-1.5 py-0.5 rounded backdrop-blur-md border border-white/10 shrink-0 ml-1">
-          CC
+      {/* Bottom Title & Wikimedia/Wikipedia Attribution */}
+      <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between gap-2 text-xs text-slate-200">
+        <span className="font-normal text-white truncate text-[11px]">{title}</span>
+        <span className="text-[10px] text-slate-200 bg-black/65 px-1.5 py-0.5 rounded border border-white/15 shrink-0">
+          Wikimedia/Wikipedia
         </span>
       </div>
     </div>
@@ -1427,6 +1666,7 @@ interface ResultCardProps {
   isCachedResult?: boolean;
   isOfflineFallback?: boolean;
   onForceRefreshSearch?: () => void;
+  onRequestDeepAiSearch?: () => void;
   photoCount?: number;
   avgPhotoQualityScore?: number | null;
   onShowToast?: (msg: string) => void;
@@ -1454,6 +1694,7 @@ const ResultCardView: React.FC<ResultCardProps> = ({
   isCachedResult,
   isOfflineFallback,
   onForceRefreshSearch,
+  onRequestDeepAiSearch,
   photoCount,
   avgPhotoQualityScore,
   onShowToast,
@@ -2571,26 +2812,32 @@ const ResultCardView: React.FC<ResultCardProps> = ({
         <WikiReferenceImage
           scientificName={resData.scientific_name}
           commonName={resData.name}
-          title={`${resData.name} (${resData.scientific_name})`}
-          badgeTitle="위키백과·위키미디어 대표 표본 사진"
+          title={resData.scientific_name ? `${resData.name} (${resData.scientific_name})` : resData.name}
+          badgeTitle={en ? 'Wikimedia/Wikipedia Reference' : '위키백과·위키미디어 대표 표본'}
           accent="emerald"
           confidence={resData.confidence}
+          preferredImageUrl={resData.image_url}
+          wikiQuery={resData.wiki_query}
+          locale={locale}
         />
       ) : (
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between text-xs text-slate-400 px-1">
-            <span className="flex items-center gap-1.5 text-emerald-400 font-semibold">
-              <BookOpen className="w-3.5 h-3.5" /> 도감 표준 표본 사진 (위키미디어)
+            <span className="flex items-center gap-1.5 text-[#1699B8] font-normal">
+              <BookOpen className="w-3.5 h-3.5" /> {en ? 'Standard Field Reference (Wikimedia)' : '도감 표준 표본 사진 (위키미디어)'}
             </span>
-            <span>촬영 사진과 비교해보세요</span>
+            <span>{en ? 'Compare with your photo' : '촬영 사진과 비교해보세요'}</span>
           </div>
           <WikiReferenceImage
             scientificName={resData.scientific_name}
             commonName={resData.name}
-            title={`${resData.name} (${resData.scientific_name})`}
-            badgeTitle="도감 표준 표본 사진"
+            title={resData.scientific_name ? `${resData.name} (${resData.scientific_name})` : resData.name}
+            badgeTitle={en ? 'Wikimedia/Wikipedia Reference' : '도감 표준 표본 사진'}
             accent="emerald"
             confidence={resData.confidence}
+            preferredImageUrl={resData.image_url}
+            wikiQuery={resData.wiki_query}
+            locale={locale}
           />
         </div>
       )}
@@ -2601,28 +2848,64 @@ const ResultCardView: React.FC<ResultCardProps> = ({
         <div className="flex items-start justify-between gap-3">
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-xs font-semibold px-2.5 py-1 rounded bg-slate-800 text-slate-300 w-fit border border-slate-700/60">
+              {/* Calm 1-line Data Source Badge (Local DB / Public Wiki / AI Scan) */}
+              {(() => {
+                const src = resData.data_source || (isSearchTab ? 'ai_scan' : 'ai_scan');
+                const sourceLabel =
+                  src === 'local_db'
+                    ? t(locale, 'sourceLocalDb')
+                    : src === 'public_wiki'
+                    ? t(locale, 'sourcePublicWiki')
+                    : t(locale, 'sourceAiScan');
+                const sourceStyle =
+                  src === 'local_db'
+                    ? 'border-[#1699B8]/40 text-[#1699B8] bg-[#1699B8]/10'
+                    : src === 'public_wiki'
+                    ? 'border-slate-500/40 text-slate-300 bg-slate-800/70'
+                    : 'border-slate-600/50 text-slate-200 bg-slate-800/80';
+                return (
+                  <span
+                    className={`text-[11px] font-normal px-2 py-0.5 rounded border ${sourceStyle}`}
+                  >
+                    {sourceLabel}
+                  </span>
+                );
+              })()}
+              <span className="text-xs font-normal px-2.5 py-0.5 rounded bg-slate-800 text-slate-300 w-fit border border-slate-700/60">
                 {resData.category}
               </span>
+              {isSearchTab &&
+                (resData.data_source === 'local_db' || resData.data_source === 'public_wiki') &&
+                onRequestDeepAiSearch && (
+                  <button
+                    type="button"
+                    onClick={onRequestDeepAiSearch}
+                    className="text-[11px] font-normal px-2 py-0.5 rounded border border-[#1699B8]/45 text-[#1699B8] hover:bg-[#1699B8]/10 inline-flex items-center gap-1 transition"
+                    title={t(locale, 'deepAiAnalyzeTitle')}
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>{t(locale, 'deepAiAnalyzeBtn')}</span>
+                  </button>
+                )}
               {isSearchTab && isOfflineFallback && (
-                <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-400/30 text-amber-300">
-                  저장된 오프라인 도감
+                <span className="text-[10px] font-normal px-2 py-0.5 rounded border border-amber-400/35 text-amber-300 bg-amber-500/10">
+                  {en ? 'Saved Offline Archive' : '저장된 오프라인 도감'}
                 </span>
               )}
               {isSearchTab && isCachedResult && !isOfflineFallback && (
                 <>
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/35 text-cyan-300">
-                    캐시됨
+                  <span className="text-[10px] font-normal px-2 py-0.5 rounded border border-[#1699B8]/35 text-[#1699B8] bg-[#1699B8]/10">
+                    {en ? 'Cached' : '캐시됨'}
                   </span>
                   {onForceRefreshSearch && (
                     <button
                       type="button"
                       onClick={onForceRefreshSearch}
-                      className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center gap-1 transition"
-                      title="캐시를 무시하고 AI로 새로 분석합니다"
+                      className="text-[10px] font-normal px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center gap-1 transition"
+                      title={en ? 'Bypass cache and re-analyze with AI' : '캐시를 무시하고 AI로 새로 분석합니다'}
                     >
                       <RefreshCw className="w-2.5 h-2.5" />
-                      <span>새로 분석</span>
+                      <span>{en ? 'Refresh' : '새로 분석'}</span>
                     </button>
                   )}
                 </>
@@ -5416,8 +5699,19 @@ export default function App() {
       });
       const modeLabel =
         CAPTURE_GUIDE_MODES.find((m) => m.id === captureGuideMode)?.label || '산나물';
+      const localSpeciesMatch = findLocalSpeciesMatch(data.name || '');
       const enrichedData: WildEdibleResult = {
         ...data,
+        data_source: 'ai_scan',
+        ...(localSpeciesMatch
+          ? {
+              wiki_query:
+                locale === 'en'
+                  ? localSpeciesMatch.wikiQueryEn
+                  : localSpeciesMatch.wikiQueryKo,
+              ...(localSpeciesMatch.imageUrl ? { image_url: localSpeciesMatch.imageUrl } : {}),
+            }
+          : {}),
         capture_mode: modeLabel,
         ...(selectedGrowthStage ? { growth_stage: selectedGrowthStage } : {}),
         ...(selectedHabitatTags.length > 0 ? { habitat_tags: [...selectedHabitatTags] } : {}),
@@ -5734,7 +6028,10 @@ export default function App() {
     return null;
   };
 
-  const handleSearch = async (queryText?: string, options?: { bypassCache?: boolean }) => {
+  const handleSearch = async (
+    queryText?: string,
+    options?: { bypassCache?: boolean; forceAi?: boolean }
+  ) => {
     const q = queryText || searchQuery;
     if (!q.trim()) return;
 
@@ -5757,46 +6054,142 @@ export default function App() {
       return next;
     });
 
+    const isOfflineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
+
+    // ------------------------------------------------------------
+    // STAGE 1: Built-in Local Species DB (Instant, 0 API calls, 100% Offline-ready)
+    // ------------------------------------------------------------
+    if (!options?.forceAi) {
+      const localSpecies = findLocalSpeciesMatch(trimmedQuery);
+      if (localSpecies) {
+        const localResult = buildResultFromLocalSpecies(localSpecies, locale);
+        setSearchResult(localResult);
+        triggerSafetyHaptic(localResult.status);
+        showToast(t(locale, 'toastLocalDbHit'));
+
+        // Opportunistically fetch free Wikipedia thumbnail if online & not already set
+        if (!isOfflineNow && !localResult.image_url) {
+          const wikiTitle = locale === 'en' ? localSpecies.wikiQueryEn : localSpecies.wikiQueryKo;
+          fetchPublicWikiSummary(wikiTitle, locale, {
+            fallbackQuery: localSpecies.scientificName,
+          })
+            .then((hit) => {
+              if (hit?.summary?.thumbnailUrl) {
+                setSearchResult((prev) =>
+                  prev && prev.name === localResult.name
+                    ? {
+                        ...prev,
+                        image_url: hit.summary.thumbnailUrl,
+                        image_credit: hit.summary.sourceCredit,
+                        wiki_page_url: hit.summary.pageUrl || null,
+                      }
+                    : prev
+                );
+              }
+            })
+            .catch(() => {
+              // Silent fallback to 3-color SVG placeholder
+            });
+        }
+        return;
+      }
+    }
+
     // Offline-first local fallback (Encyclopedia + Search Cache)
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      const offlineHit = findOfflineSearchMatch(q.trim());
+    if (isOfflineNow) {
+      const offlineHit = findOfflineSearchMatch(trimmedQuery);
       if (offlineHit) {
         setSearchResult(offlineHit);
         setSearchFromOfflineFallback(true);
-        showToast('오프라인 상태여서 저장된 도감·캐시 기록에서 불러왔습니다.');
+        showToast(
+          locale === 'en'
+            ? 'Offline: loaded from your saved archive/cache.'
+            : '오프라인 상태여서 저장된 도감·캐시 기록에서 불러왔습니다.'
+        );
       } else {
         recordSystemEvent('오프라인 차단', '오프라인 상태에서 일치하는 로컬 검색 기록이 없어 차단되었습니다.');
         setSearchError(
-          `오프라인 상태이며, 내 도감 및 검색 캐시에서 "${q.trim()}"와 일치하는 저장 기록을 찾지 못했습니다.`
+          locale === 'en'
+            ? `Offline: no matching entry for "${trimmedQuery}" found in Local DB, Archive, or cache.`
+            : `오프라인 상태이며, 로컬 DB·내 도감 및 검색 캐시에서 "${trimmedQuery}"와 일치하는 기록을 찾지 못했습니다.`
         );
       }
       return;
     }
 
     setSearchLoading(true);
+
+    // ------------------------------------------------------------
+    // STAGE 2: Free Public Wikipedia REST API + 50-entry Local Cache (0 Gemini API calls)
+    // ------------------------------------------------------------
+    if (!options?.forceAi) {
+      setSearchLoadingStep(t(locale, 'hybridSearchingWiki'));
+      try {
+        const wikiHit = await fetchPublicWikiSummary(trimmedQuery, locale, {
+          bypassCache: options?.bypassCache,
+        });
+        if (wikiHit?.summary) {
+          const wikiResult = buildResultFromPublicWiki(wikiHit.summary, trimmedQuery, locale);
+          setSearchResult(wikiResult);
+          setSearchFromCache(wikiHit.fromCache);
+          triggerSafetyHaptic(wikiResult.status);
+          showToast(
+            wikiHit.fromCache
+              ? t(locale, 'toastPublicWikiCached')
+              : t(locale, 'toastPublicWikiHit')
+          );
+          setSearchLoading(false);
+          return;
+        }
+      } catch {
+        // Proceed smoothly to Stage 3 Gemini API fallback
+      }
+    }
+
+    // ------------------------------------------------------------
+    // STAGE 3: Gemini API Fallback (Deep AI Analysis / Unlisted Queries)
+    // ------------------------------------------------------------
     setSearchLoadingStep(
-      options?.bypassCache
-        ? `"${q.trim()}" 최신 정보로 새로 분석 중...`
-        : `"${q.trim()}"에 대한 정확한 식생 정보 검색 중...`
+      options?.bypassCache || options?.forceAi
+        ? locale === 'en'
+          ? `Running Deep AI Analysis for "${trimmedQuery}"...`
+          : `"${trimmedQuery}" AI 정밀 분석 중...`
+        : locale === 'en'
+        ? `Analyzing "${trimmedQuery}" with AI...`
+        : `"${trimmedQuery}"에 대한 정확한 식생 정보 검색 중...`
     );
 
     try {
-      const { data, fromCache } = await searchWildEdible<WildEdibleResult>(q.trim(), options);
-      setSearchResult(data);
-      triggerSafetyHaptic(data.status);
+      const { data, fromCache } = await searchWildEdible<WildEdibleResult>(trimmedQuery, {
+        bypassCache: Boolean(options?.bypassCache || options?.forceAi),
+      });
+      const taggedData: WildEdibleResult = {
+        ...data,
+        data_source: 'ai_scan',
+      };
+      setSearchResult(taggedData);
+      triggerSafetyHaptic(taggedData.status);
       setSearchFromCache(fromCache);
-      saveToEncyclopedia(data, { confirmDuplicateToday: true });
+      saveToEncyclopedia(taggedData, { confirmDuplicateToday: true });
       refreshEncyclopedia();
       if (fromCache) {
-        showToast('저장된 검색 캐시에서 즉시 불러왔습니다.');
+        showToast(
+          locale === 'en'
+            ? 'Loaded instantly from cached AI search.'
+            : '저장된 검색 캐시에서 즉시 불러왔습니다.'
+        );
       }
     } catch (err: any) {
-      const offlineHit = findOfflineSearchMatch(q.trim());
+      const offlineHit = findOfflineSearchMatch(trimmedQuery);
       if (offlineHit) {
         setSearchResult(offlineHit);
         setSearchFromOfflineFallback(true);
         setSearchError(null);
-        showToast('저장된 오프라인 도감 캐시에서 결과를 불러왔습니다.');
+        showToast(
+          locale === 'en'
+            ? 'Loaded from saved offline archive cache.'
+            : '저장된 오프라인 도감 캐시에서 결과를 불러왔습니다.'
+        );
         return;
       }
       const errMsg = err?.message || '서버 통신 중 오류가 발생했습니다.';
@@ -5820,9 +6213,14 @@ export default function App() {
 
   const handleClearSearchCache = () => {
     clearSearchCache();
+    clearWikiCache();
     setSearchCacheCount(0);
     setSearchFromCache(false);
-    showToast('검색 캐시가 모두 비워졌습니다.');
+    showToast(
+      locale === 'en'
+        ? 'Search & Public Wiki cache cleared.'
+        : '검색 및 공개 백과 캐시가 모두 비워졌습니다.'
+    );
   };
 
   const handleExportEncyclopedia = () => {
@@ -7512,6 +7910,12 @@ export default function App() {
                   const targetQuery = lastSearchedQuery || searchQuery || searchResult.name;
                   if (targetQuery) {
                     handleSearch(targetQuery, { bypassCache: true });
+                  }
+                }}
+                onRequestDeepAiSearch={() => {
+                  const targetQuery = lastSearchedQuery || searchQuery || searchResult.name;
+                  if (targetQuery) {
+                    handleSearch(targetQuery, { bypassCache: true, forceAi: true });
                   }
                 }}
                 onCandidateClick={handleCandidateClick}

@@ -114,7 +114,7 @@ async function postJson<T>(
 // ============================================================
 
 const SEARCH_CACHE_STORAGE_KEY = 'sanyachae_search_cache_v1';
-const MAX_SEARCH_CACHE_ENTRIES = 30;
+const MAX_SEARCH_CACHE_ENTRIES = 50;
 
 interface SearchCacheEntry<T = any> {
   key: string;

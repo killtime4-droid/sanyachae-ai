@@ -184,6 +184,22 @@ const KO_DICT = {
   statsPageSub: '로컬 도감 기록 기반 안전 등급 분포와 빈도 순위',
   kpiTotalRecords: '총 기록',
   kpiRecheckPending: '재확인 대기',
+
+  // 3-Stage Hybrid DB & Public Wiki
+  sourceLocalDb: '로컬 DB',
+  sourcePublicWiki: '공개 백과',
+  sourceAiScan: 'AI 판별',
+  sourceCreditWiki: '출처: Wikimedia/Wikipedia',
+  wikiLoadingPhoto: '표본 사진 조회 중...',
+  wikiLoadingSub: 'Wikimedia / Wikipedia 공용 DB 조회',
+  wikiFallbackPlaceholder: '표본 사진 없음 (오프라인·미등록)',
+  wikiFallbackHint: '아래 텍스트 특징과 [구글 이미지 비교]를 참고하세요.',
+  deepAiAnalyzeBtn: 'AI 정밀 분석',
+  deepAiAnalyzeTitle: 'Gemini AI로 더 상세한 효능·손질법·독성 분석을 요청합니다',
+  toastLocalDbHit: '내장 로컬 DB에서 즉시 불러왔습니다. (API 호출 없음)',
+  toastPublicWikiHit: '무료 공개 백과(Wikipedia)에서 정보를 불러왔습니다.',
+  toastPublicWikiCached: '저장된 공개 백과 캐시에서 즉시 불러왔습니다.',
+  hybridSearchingWiki: '공개 백과(Wikipedia)에서 검색 중...',
 } as const;
 
 export type I18nKey = keyof typeof KO_DICT;
@@ -327,6 +343,22 @@ const EN_DICT: Record<I18nKey, string> = {
   statsPageSub: 'Safety grade ratio and frequency ranking from your local archive',
   kpiTotalRecords: 'Total Records',
   kpiRecheckPending: 'Recheck Pins',
+
+  // 3-Stage Hybrid DB & Public Wiki
+  sourceLocalDb: 'Local DB',
+  sourcePublicWiki: 'Public Wiki',
+  sourceAiScan: 'AI Scan',
+  sourceCreditWiki: 'Source: Wikimedia/Wikipedia',
+  wikiLoadingPhoto: 'Loading reference photo...',
+  wikiLoadingSub: 'Querying Wikimedia / Wikipedia public DB',
+  wikiFallbackPlaceholder: 'No reference photo (offline or unavailable)',
+  wikiFallbackHint: 'Compare using the field guide traits or Google Image Search below.',
+  deepAiAnalyzeBtn: 'Deep AI Analysis',
+  deepAiAnalyzeTitle: 'Run Gemini AI for deeper safety, prep, and look-alike analysis',
+  toastLocalDbHit: 'Loaded instantly from Local DB (no API call).',
+  toastPublicWikiHit: 'Loaded from free Public Wiki (Wikipedia).',
+  toastPublicWikiCached: 'Loaded instantly from cached Public Wiki.',
+  hybridSearchingWiki: 'Searching Public Wiki (Wikipedia)...',
 };
 
 export function t(locale: ResolvedLocale, key: I18nKey): string {
