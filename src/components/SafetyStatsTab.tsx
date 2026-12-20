@@ -10,6 +10,7 @@ export interface SafetyStatsTabProps {
   pendingQueueCount: number;
   onOpenQueue: () => void;
   onOpenEncyclopedia: () => void;
+  onSelectMonth?: (month: number) => void;
   onStartIdentify: () => void;
 }
 
@@ -19,6 +20,7 @@ const SafetyStatsTab: React.FC<SafetyStatsTabProps> = ({
   pendingQueueCount,
   onOpenQueue,
   onOpenEncyclopedia,
+  onSelectMonth,
   onStartIdentify,
 }) => {
   const totalCount = encyclopediaList.length;
@@ -51,28 +53,21 @@ const SafetyStatsTab: React.FC<SafetyStatsTabProps> = ({
     return Array.from(map.values()).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'ko'));
   }, [encyclopediaList]);
 
-  // Last 6 months trend points
+  // 1~12월 전체 월별 기록 추이 집계
   const monthlyPoints = useMemo(() => {
-    const now = new Date();
-    const buckets: Array<{ year: number; month: number; label: string; count: number }> = [];
-    for (let offset = 5; offset >= 0; offset--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - offset, 1);
-      buckets.push({
-        year: d.getFullYear(),
-        month: d.getMonth() + 1,
-        label: `${d.getMonth() + 1}월`,
-        count: 0,
-      });
-    }
+    const counts = Array.from({ length: 12 }, (_, idx) => ({
+      month: idx + 1,
+      label: `${idx + 1}`,
+      count: 0,
+    }));
     for (const item of encyclopediaList) {
       if (!Number.isFinite(item.timestamp)) continue;
-      const d = new Date(item.timestamp);
-      const y = d.getFullYear();
-      const m = d.getMonth() + 1;
-      const bucket = buckets.find((b) => b.year === y && b.month === m);
-      if (bucket) bucket.count += 1;
+      const m = new Date(item.timestamp).getMonth();
+      if (m >= 0 && m < 12) {
+        counts[m].count += 1;
+      }
     }
-    return buckets.map(({ label, count }) => ({ label, count }));
+    return counts;
   }, [encyclopediaList]);
 
   const hikingProfile = useMemo(() => buildLocalHikingProfile(encyclopediaList), [encyclopediaList]);
@@ -184,15 +179,17 @@ const SafetyStatsTab: React.FC<SafetyStatsTabProps> = ({
             />
           </section>
 
-          {/* Monthly Trend Chart (Pure SVG) */}
+          {/* 12-Month Interactive Trend Chart (Pure SVG) */}
           <section className="pb-5 border-b border-[var(--border-hairline)] flex flex-col gap-2">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h3 className="text-[13px] text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
-                최근 6개월 기록 추이
+                1~12월 기록 추이
               </h3>
-              <span className="text-[11px] text-[var(--text-secondary)]">월별 건수</span>
+              <span className="text-[11px] text-[var(--text-secondary)] truncate">
+                월 막대 탭 시 내 도감 필터
+              </span>
             </div>
-            <MonthlyTrendChart points={monthlyPoints} />
+            <MonthlyTrendChart points={monthlyPoints} onSelectMonth={onSelectMonth} />
           </section>
 
           {/* Top Species Ranking: 1·2·3 Podium + 4th+ Compact List */}

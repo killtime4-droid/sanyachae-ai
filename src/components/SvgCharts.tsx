@@ -207,44 +207,37 @@ export const SafetyDonutChart: React.FC<SafetyDonutChartProps> = ({
 };
 
 /**
- * Pure SVG Monthly Trend Chart (last 6 months).
- * Clean hairline grid + single accent #1699B8 line & subtle points.
+ * Pure SVG 12-Month Interactive Record Trend Chart (Jan–Dec).
+ * Clean hairline grid + single accent #1699B8 bars, 360px safe, tabular-nums.
+ * Tapping any month bar/label triggers onSelectMonth(month).
  */
 export interface MonthlyTrendPoint {
+  month: number;
   label: string;
   count: number;
 }
 
 export interface MonthlyTrendChartProps {
   points: MonthlyTrendPoint[];
+  onSelectMonth?: (month: number) => void;
 }
 
-export const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({ points }) => {
-  const width = 320;
-  const height = 114;
-  const padLeft = 22;
-  const padRight = 22;
-  const padTop = 18;
+export const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
+  points,
+  onSelectMonth,
+}) => {
+  const width = 360;
+  const height = 122;
+  const padLeft = 10;
+  const padRight = 10;
+  const padTop = 20;
   const padBottom = 24;
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
 
   const maxVal = Math.max(1, ...points.map((p) => p.count));
-  const stepX = points.length > 1 ? plotW / (points.length - 1) : 0;
-
-  const coords = points.map((p, idx) => {
-    const x = padLeft + idx * stepX;
-    const y = padTop + plotH - (p.count / maxVal) * plotH;
-    return { x, y, ...p };
-  });
-
-  const polylinePoints = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
-  const areaPath =
-    coords.length > 1
-      ? `M ${coords[0].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} ` +
-        coords.map((c) => `L ${c.x.toFixed(1)} ${c.y.toFixed(1)}`).join(' ') +
-        ` L ${coords[coords.length - 1].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`
-      : '';
+  const colW = points.length > 0 ? plotW / points.length : plotW;
+  const barW = Math.min(16, Math.max(8, colW * 0.52));
 
   return (
     <div className="w-full overflow-hidden">
@@ -252,7 +245,7 @@ export const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({ points }) 
         viewBox={`0 0 ${width} ${height}`}
         className="w-full h-auto block"
         role="img"
-        aria-label="최근 6개월 기록 추이"
+        aria-label="1~12월 월별 기록 추이"
       >
         {/* Horizontal hairlines */}
         {[0, 0.5, 1].map((ratio, idx) => {
@@ -270,56 +263,73 @@ export const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({ points }) 
           );
         })}
 
-        {/* Subtle single-color fill (no gradient) */}
-        {areaPath && (
-          <path d={areaPath} fill="var(--accent-soft)" />
-        )}
+        {/* 12 Interactive Month Columns */}
+        {points.map((p, idx) => {
+          const cx = padLeft + colW * idx + colW / 2;
+          const barH = p.count > 0 ? Math.max(4, (p.count / maxVal) * plotH) : 2;
+          const barX = cx - barW / 2;
+          const barY = padTop + plotH - barH;
+          const clickable = Boolean(onSelectMonth);
 
-        {/* Trend line */}
-        {coords.length > 1 && (
-          <polyline
-            fill="none"
-            stroke="var(--accent)"
-            strokeWidth="1.75"
-            strokeLinejoin="round"
-            strokeLinecap="round"
-            points={polylinePoints}
-          />
-        )}
-
-        {/* Data points & labels */}
-        {coords.map((c) => (
-          <g key={c.label}>
-            <circle
-              cx={c.x}
-              cy={c.y}
-              r={c.count > 0 ? 3 : 2}
-              fill={c.count > 0 ? 'var(--accent)' : 'var(--border-strong)'}
-            />
-            {c.count > 0 && (
+          return (
+            <g
+              key={p.month}
+              role={clickable ? 'button' : undefined}
+              tabIndex={clickable ? 0 : undefined}
+              aria-label={`${p.month}월 기록 ${p.count}건 보기`}
+              style={{ cursor: clickable ? 'pointer' : 'default' }}
+              onClick={() => onSelectMonth?.(p.month)}
+              onKeyDown={(e) => {
+                if (clickable && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault();
+                  onSelectMonth?.(p.month);
+                }
+              }}
+            >
+              {/* Full-column invisible touch hit area */}
+              <rect
+                x={padLeft + colW * idx}
+                y={0}
+                width={colW}
+                height={height}
+                fill="transparent"
+              />
+              {/* Bar */}
+              <rect
+                x={barX}
+                y={barY}
+                width={barW}
+                height={barH}
+                rx={2}
+                fill={p.count > 0 ? 'var(--accent)' : 'var(--border-hairline)'}
+              />
+              {/* Count label above non-zero bars */}
+              {p.count > 0 && (
+                <text
+                  x={cx}
+                  y={barY - 5}
+                  textAnchor="middle"
+                  fill="var(--text-primary)"
+                  fontSize="9.5"
+                  style={{ fontVariantNumeric: 'tabular-nums' }}
+                >
+                  {p.count}
+                </text>
+              )}
+              {/* Month axis label */}
               <text
-                x={c.x}
-                y={c.y - 7}
+                x={cx}
+                y={height - 6}
                 textAnchor="middle"
-                fill="var(--text-primary)"
+                fill={p.count > 0 ? 'var(--text-primary)' : 'var(--text-secondary)'}
                 fontSize="9.5"
                 style={{ fontVariantNumeric: 'tabular-nums' }}
               >
-                {c.count}
+                {p.label}
               </text>
-            )}
-            <text
-              x={c.x}
-              y={height - 6}
-              textAnchor="middle"
-              fill="var(--text-secondary)"
-              fontSize="10"
-              style={{ fontVariantNumeric: 'tabular-nums' }}
-            >
-              {c.label}
-            </text>
-          </g>
-        ))}
+            </g>
+          );
+        })}
       </svg>
     </div>
   );

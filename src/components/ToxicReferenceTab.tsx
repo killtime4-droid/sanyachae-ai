@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronRight, Search, X } from 'lucide-react';
-import { OFFLINE_TOXIC_REFERENCE_PAIRS } from '../utils/offlineToxicReference.ts';
+import { ChevronRight, Columns2, Search, X } from 'lucide-react';
+import { OFFLINE_TOXIC_REFERENCE_PAIRS, OfflineToxicPair } from '../utils/offlineToxicReference.ts';
 
 export interface ToxicReferenceTabProps {
   filterKeyword: string;
@@ -15,6 +15,28 @@ const ToxicReferenceTab: React.FC<ToxicReferenceTabProps> = ({
 }) => {
   const [category, setCategory] = useState<'ALL' | '독초' | '독버섯'>('ALL');
   const [expandedNames, setExpandedNames] = useState<Record<string, boolean>>({});
+  const [compareNames, setCompareNames] = useState<string[]>([]);
+  const [compareModalOpen, setCompareModalOpen] = useState<boolean>(false);
+
+  const handleToggleCompare = (toxicName: string) => {
+    setCompareNames((prev) => {
+      if (prev.includes(toxicName)) {
+        return prev.filter((n) => n !== toxicName);
+      }
+      if (prev.length >= 2) {
+        return [prev[1], toxicName];
+      }
+      return [...prev, toxicName];
+    });
+  };
+
+  const selectedComparePairs: OfflineToxicPair[] = useMemo(
+    () =>
+      compareNames
+        .map((n) => OFFLINE_TOXIC_REFERENCE_PAIRS.find((p) => p.toxicName === n))
+        .filter((p): p is OfflineToxicPair => Boolean(p)),
+    [compareNames]
+  );
 
   const filteredPairs = useMemo(() => {
     const kw = filterKeyword.trim().toLowerCase();
@@ -150,6 +172,38 @@ const ToxicReferenceTab: React.FC<ToxicReferenceTabProps> = ({
         )}
       </div>
 
+      {/* 2-Species Comparison Selection Bar */}
+      {selectedComparePairs.length > 0 && (
+        <div className="border-y border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-2.5 flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 min-w-0 text-xs text-[var(--text-primary)]">
+            <Columns2 className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+            <span className="truncate">
+              {selectedComparePairs.length === 2
+                ? `${selectedComparePairs[0].toxicName} vs ${selectedComparePairs[1].toxicName}`
+                : `${selectedComparePairs[0].toxicName} 선택됨 · 1종 더 선택`}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setCompareNames([])}
+              className="text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-1.5 py-1 transition"
+            >
+              해제
+            </button>
+            {selectedComparePairs.length === 2 && (
+              <button
+                type="button"
+                onClick={() => setCompareModalOpen(true)}
+                className="px-2.5 py-1 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white btn-accent-solid text-[11px] transition"
+              >
+                2종 나란히 비교
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Hairline Accordion List */}
       {filteredPairs.length === 0 ? (
         <div className="py-10 text-center text-xs text-[var(--text-secondary)] border-y border-[var(--border-hairline)]">
@@ -159,44 +213,56 @@ const ToxicReferenceTab: React.FC<ToxicReferenceTabProps> = ({
         <div className="border-y border-[var(--border-hairline)] divide-y divide-[var(--border-hairline)]">
           {filteredPairs.map((pair, idx) => {
             const isOpen = Boolean(expandedNames[pair.toxicName]);
+            const isSelected = compareNames.includes(pair.toxicName);
             return (
               <div key={pair.toxicName}>
-                <button
-                  type="button"
-                  onClick={() => toggleItem(pair.toxicName)}
-                  aria-expanded={isOpen}
-                  className="w-full py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[var(--bg-hover)] transition px-1"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-[11px] tabular-nums text-[var(--text-tertiary)] w-4 shrink-0">
-                        {String(idx + 1).padStart(2, '0')}
-                      </span>
-                      <span
-                        className="text-[14px] text-[var(--safe-toxic)] truncate"
-                        style={{ fontWeight: 500 }}
-                      >
-                        ✕ {pair.toxicName}
-                      </span>
-                      <span className="text-[11px] text-[var(--text-tertiary)] shrink-0">
-                        {pair.category}
-                      </span>
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <button
+                    type="button"
+                    onClick={() => toggleItem(pair.toxicName)}
+                    aria-expanded={isOpen}
+                    className="flex-1 min-w-0 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-[11px] tabular-nums text-[var(--text-tertiary)] w-4 shrink-0">
+                          {String(idx + 1).padStart(2, '0')}
+                        </span>
+                        <span
+                          className="text-[14px] text-[var(--safe-toxic)] truncate"
+                          style={{ fontWeight: 500 }}
+                        >
+                          ✕ {pair.toxicName}
+                        </span>
+                        <span className="text-[11px] text-[var(--text-tertiary)] shrink-0">
+                          {pair.category}
+                        </span>
+                      </div>
+                      {!isOpen && (
+                        <p className="text-xs text-[var(--text-secondary)] mt-1 pl-6 truncate">
+                          혼동 대상: {pair.edibleLookalike}
+                        </p>
+                      )}
                     </div>
-                    {!isOpen && (
-                      <p className="text-xs text-[var(--text-secondary)] mt-1 pl-6 truncate">
-                        혼동 대상: {pair.edibleLookalike}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0 text-[11px] text-[var(--text-secondary)]">
-                    <span className="hidden sm:inline">{isOpen ? '접기' : '구별점'}</span>
                     <ChevronRight
-                      className={`w-4 h-4 text-[var(--text-tertiary)] transition-transform ${
+                      className={`w-4 h-4 text-[var(--text-tertiary)] shrink-0 transition-transform ${
                         isOpen ? 'rotate-90' : ''
                       }`}
                     />
-                  </div>
-                </button>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => handleToggleCompare(pair.toxicName)}
+                    className={`min-h-[36px] px-2 py-1 rounded-md border text-[11px] shrink-0 transition ${
+                      isSelected
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                    }`}
+                  >
+                    {isSelected ? '담김' : '비교 담기'}
+                  </button>
+                </div>
 
                 {isOpen && (
                   <div className="pl-7 pr-2 pb-4 pt-1 flex flex-col gap-2.5 text-xs animate-fadeIn">
@@ -208,6 +274,12 @@ const ToxicReferenceTab: React.FC<ToxicReferenceTabProps> = ({
                       <span className="text-[var(--text-secondary)] w-16 shrink-0">핵심 구별</span>
                       <span className="text-[var(--text-primary)] leading-relaxed">
                         {pair.keyDistinction}
+                      </span>
+                    </div>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-[var(--text-secondary)] w-16 shrink-0">독성·증상</span>
+                      <span className="text-[var(--text-secondary)] leading-relaxed">
+                        {pair.toxicitySymptoms}
                       </span>
                     </div>
                     <div className="pt-1">
@@ -227,6 +299,118 @@ const ToxicReferenceTab: React.FC<ToxicReferenceTabProps> = ({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* 2-Species Side-by-Side Comparison Modal */}
+      {compareModalOpen && selectedComparePairs.length === 2 && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3 animate-fadeIn"
+          onClick={() => setCompareModalOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="독초 2종 나란히 비교"
+        >
+          <div
+            className="w-full max-w-md max-h-[88vh] bg-[var(--bg-canvas)] border border-[var(--border-hairline)] rounded-xl flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3.5 border-b border-[var(--border-hairline)] flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-[15px] text-[var(--text-primary)] truncate" style={{ fontWeight: 500 }}>
+                  2종 나란히 비교
+                </h3>
+                <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 truncate">
+                  오프라인 내장 독초·독버섯 대조
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCompareModalOpen(false)}
+                className="w-10 h-10 flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0 transition"
+                aria-label="비교 모달 닫기"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-4 py-3">
+              <div className="border-y border-[var(--border-hairline)] divide-y divide-[var(--border-hairline)] text-xs">
+                {/* Column Header */}
+                <div className="grid grid-cols-2 divide-x divide-[var(--border-hairline)] py-2.5 bg-[var(--bg-inset)]">
+                  {selectedComparePairs.map((p) => (
+                    <div key={p.toxicName} className="px-2.5 min-w-0">
+                      <span
+                        className="text-[13px] text-[var(--safe-toxic)] block truncate"
+                        style={{ fontWeight: 500 }}
+                      >
+                        ✕ {p.toxicName}
+                      </span>
+                      <span className="text-[11px] text-[var(--text-secondary)]">{p.category}</span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Row 1: Safety Grade */}
+                <div className="py-2.5">
+                  <div className="text-[11px] text-[var(--text-secondary)] mb-1.5">안전 등급</div>
+                  <div className="grid grid-cols-2 divide-x divide-[var(--border-hairline)]">
+                    {selectedComparePairs.map((p) => (
+                      <div key={p.toxicName} className="px-2.5 text-[var(--safe-toxic)]">
+                        ✕ 독성 ({p.category}) · 섭취 불가
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Row 2: Lookalike Target */}
+                <div className="py-2.5">
+                  <div className="text-[11px] text-[var(--text-secondary)] mb-1.5">혼동 주의 대상</div>
+                  <div className="grid grid-cols-2 divide-x divide-[var(--border-hairline)]">
+                    {selectedComparePairs.map((p) => (
+                      <div key={p.toxicName} className="px-2.5 text-[var(--text-primary)] leading-snug">
+                        {p.edibleLookalike}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Row 3: Key Distinction */}
+                <div className="py-2.5">
+                  <div className="text-[11px] text-[var(--text-secondary)] mb-1.5">핵심 구별 포인트</div>
+                  <div className="grid grid-cols-2 divide-x divide-[var(--border-hairline)]">
+                    {selectedComparePairs.map((p) => (
+                      <div key={p.toxicName} className="px-2.5 text-[var(--text-primary)] leading-relaxed">
+                        {p.keyDistinction}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Row 4: Toxicity / Symptoms */}
+                <div className="py-2.5">
+                  <div className="text-[11px] text-[var(--text-secondary)] mb-1.5">독성 / 주요 증상</div>
+                  <div className="grid grid-cols-2 divide-x divide-[var(--border-hairline)]">
+                    {selectedComparePairs.map((p) => (
+                      <div key={p.toxicName} className="px-2.5 text-[var(--text-secondary)] leading-relaxed">
+                        {p.toxicitySymptoms}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="px-4 py-3 border-t border-[var(--border-hairline)] flex justify-end">
+              <button
+                type="button"
+                onClick={() => setCompareModalOpen(false)}
+                className="min-h-[44px] px-4 rounded-lg border border-[var(--border-hairline)] hover:bg-[var(--bg-hover)] text-xs text-[var(--text-primary)] transition"
+              >
+                닫기
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

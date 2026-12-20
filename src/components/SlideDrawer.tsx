@@ -68,6 +68,8 @@ export interface SlideDrawerProps {
   onExportLight: () => void;
   onExportCsv: () => void;
   onImportFile: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  backupReminderDays?: 14 | 30 | 60 | 0;
+  onChangeBackupReminderDays?: (days: 14 | 30 | 60 | 0) => void;
   onRunDataIntegrityCheck: () => Promise<{ validCount: number; repairedCount: number }>;
   onOpenCompanionSafety?: () => void;
   onOpenEmergencyGuide: () => void;
@@ -103,6 +105,8 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
   onExportLight,
   onExportCsv,
   onImportFile,
+  backupReminderDays = 30,
+  onChangeBackupReminderDays,
   onRunDataIntegrityCheck,
   onOpenCompanionSafety,
   onOpenEmergencyGuide,
@@ -612,6 +616,37 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
               </span>
               <ChevronRight className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
             </button>
+
+            {/* Backup Reminder Interval Setting (14d / 30d / 60d / Off) */}
+            {onChangeBackupReminderDays && (
+              <div className="px-5 py-2.5 flex items-center justify-between gap-2">
+                <span className="text-[var(--text-primary)] shrink-0">백업 알림 주기</span>
+                <div className="inline-flex items-center gap-2.5 text-xs tabular-nums shrink-0">
+                  {(
+                    [
+                      { value: 14, label: '14일' },
+                      { value: 30, label: '30일' },
+                      { value: 60, label: '60일' },
+                      { value: 0, label: '끄기' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      aria-pressed={backupReminderDays === opt.value}
+                      onClick={() => onChangeBackupReminderDays(opt.value)}
+                      className={`pb-0.5 border-b transition whitespace-nowrap ${
+                        backupReminderDays === opt.value
+                          ? 'border-[var(--accent)] text-[var(--accent)]'
+                          : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Section 3: Diagnostics & Guides (Accordion with Expand/Collapse All) */}

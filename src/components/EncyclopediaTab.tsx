@@ -31,6 +31,9 @@ import SafetyReviewModal from './SafetyReviewModal.tsx';
 export interface EncyclopediaTabProps {
   encyclopediaList: EncyclopediaItem[];
   lastBackupAt?: number | null;
+  backupReminderDays?: 14 | 30 | 60 | 0;
+  monthFilter?: number | null;
+  onChangeMonthFilter?: (month: number | null) => void;
   memoDrafts: Record<string, string>;
   onChangeMemoDraft: (itemId: string, value: string) => void;
   onSaveMemo: (itemId: string, fallbackCurrent: string) => void;
@@ -70,6 +73,9 @@ const extractMemoGpsCoords = (text: string): { lat: string; lng: string } | null
 const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({
   encyclopediaList,
   lastBackupAt,
+  backupReminderDays = 30,
+  monthFilter = null,
+  onChangeMonthFilter,
   memoDrafts,
   onChangeMemoDraft,
   onSaveMemo,
@@ -102,10 +108,11 @@ const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({
     (item) => item.status === 'TOXIC' || item.status === 'CAUTION'
   );
   const pinnedRecheckCount = encyclopediaList.filter((item) => Boolean(item.needsRecheck)).length;
-  const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+  const reminderIntervalMs = backupReminderDays * 24 * 60 * 60 * 1000;
   const shouldShowBackupReminder =
+    backupReminderDays > 0 &&
     encyclopediaList.length >= 15 &&
-    (!lastBackupAt || Date.now() - lastBackupAt >= THIRTY_DAYS_MS);
+    (!lastBackupAt || Date.now() - lastBackupAt >= reminderIntervalMs);
 
   const handleToggleCompare = (itemId: string) => {
     setCompareIds((prev) => {
@@ -133,6 +140,10 @@ const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({
 
   const filteredAndSortedList = encyclopediaList
     .filter((item) => {
+      if (monthFilter !== null) {
+        if (!Number.isFinite(item.timestamp)) return false;
+        if (new Date(item.timestamp).getMonth() + 1 !== monthFilter) return false;
+      }
       if (statusFilter === 'RECHECK' && !item.needsRecheck) return false;
       if (statusFilter !== 'ALL' && statusFilter !== 'RECHECK' && item.status !== statusFilter) {
         return false;
@@ -889,18 +900,22 @@ const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({
             </div>
 
             {/* Current Filter Result Count Caption */}
-            <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1.5 border-t border-white/[0.06]">
-              <span className="font-mono">
+            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400 pt-1.5 border-t border-white/[0.06] flex-wrap">
+              <span className="tabular-nums">
                 표시 <strong className="text-slate-200">{filteredAndSortedList.length}건</strong> / 전체 {encyclopediaList.length}건
+                {monthFilter !== null && (
+                  <span className="ml-1.5 text-[var(--accent)]">· {monthFilter}월 필터</span>
+                )}
               </span>
-              {(normalizedLocalQuery || statusFilter !== 'ALL') && (
+              {(normalizedLocalQuery || statusFilter !== 'ALL' || monthFilter !== null) && (
                 <button
                   type="button"
                   onClick={() => {
                     setLocalQuery('');
                     setStatusFilter('ALL');
+                    onChangeMonthFilter?.(null);
                   }}
-                  className="text-slate-400 hover:text-slate-200 transition"
+                  className="text-[var(--accent)] hover:opacity-80 transition"
                 >
                   검색·필터 초기화
                 </button>

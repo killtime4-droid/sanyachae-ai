@@ -120,6 +120,20 @@ type AppTheme = 'dark' | 'light';
 const FONT_SCALE_STORAGE_KEY = 'sanyachae_font_scale_v1';
 type AppFontScale = 'normal' | 'large';
 const LOW_POWER_MODE_KEY = 'sanyachae_low_power_mode_v1';
+const BACKUP_REMINDER_DAYS_KEY = 'sanyachae_backup_reminder_days_v1';
+type BackupReminderDays = 14 | 30 | 60 | 0;
+
+function getInitialBackupReminderDays(): BackupReminderDays {
+  try {
+    const raw = localStorage.getItem(BACKUP_REMINDER_DAYS_KEY);
+    if (raw === '0' || raw === '14' || raw === '30' || raw === '60') {
+      return Number(raw) as BackupReminderDays;
+    }
+  } catch {
+    // ignore
+  }
+  return 30;
+}
 
 function getInitialLowPowerMode(): boolean {
   try {
@@ -4777,6 +4791,10 @@ export default function App() {
   const [theme, setTheme] = useState<AppTheme>(() => getInitialTheme());
   const [fontScale, setFontScale] = useState<AppFontScale>(() => getInitialFontScale());
   const [lowPowerMode, setLowPowerMode] = useState<boolean>(() => getInitialLowPowerMode());
+  const [backupReminderDays, setBackupReminderDays] = useState<BackupReminderDays>(() =>
+    getInitialBackupReminderDays()
+  );
+  const [encyclopediaMonthFilter, setEncyclopediaMonthFilter] = useState<number | null>(null);
   const wakeLockSupported = typeof navigator !== 'undefined' && 'wakeLock' in navigator;
   const [wakeLockEnabled, setWakeLockEnabled] = useState<boolean>(false);
   const wakeLockSentinelRef = useRef<{ release: () => Promise<void> } | null>(null);
@@ -6188,6 +6206,20 @@ export default function App() {
             onExportLight={handleExportLightEncyclopedia}
             onExportCsv={handleExportCsvEncyclopedia}
             onImportFile={handleImportEncyclopediaFile}
+            backupReminderDays={backupReminderDays}
+            onChangeBackupReminderDays={(days) => {
+              setBackupReminderDays(days);
+              try {
+                localStorage.setItem(BACKUP_REMINDER_DAYS_KEY, String(days));
+              } catch {
+                // ignore
+              }
+              showToast(
+                days === 0
+                  ? '백업 알림을 껐습니다.'
+                  : `백업 알림 주기를 ${days}일로 설정했습니다.`
+              );
+            }}
             onOpenSafetyConsent={() => setSafetyConsentAccepted(false)}
             onResetDisplaySettings={() => {
               setTheme('light');
@@ -7729,6 +7761,9 @@ export default function App() {
             <LazyEncyclopediaTab
               encyclopediaList={encyclopediaList}
               lastBackupAt={lastBackupAt}
+              backupReminderDays={backupReminderDays}
+              monthFilter={encyclopediaMonthFilter}
+              onChangeMonthFilter={setEncyclopediaMonthFilter}
               memoDrafts={memoDrafts}
               onChangeMemoDraft={(itemId, value) =>
                 setMemoDrafts((prev) => ({ ...prev, [itemId]: value }))
@@ -7835,7 +7870,15 @@ export default function App() {
               todayPhotoCount={todayPhotoCount}
               pendingQueueCount={offlineQueue.filter((i) => !i.analyzed).length}
               onOpenQueue={() => setActiveTab('queue')}
-              onOpenEncyclopedia={() => setActiveTab('encyclopedia')}
+              onOpenEncyclopedia={() => {
+                setEncyclopediaMonthFilter(null);
+                setActiveTab('encyclopedia');
+              }}
+              onSelectMonth={(month) => {
+                setEncyclopediaMonthFilter(month);
+                setActiveTab('encyclopedia');
+                showToast(`내 도감에서 ${month}월 기록만 필터링했습니다.`);
+              }}
               onStartIdentify={() => setActiveTab('photo')}
             />
           </Suspense>
