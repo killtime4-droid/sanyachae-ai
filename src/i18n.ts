@@ -380,6 +380,15 @@ const KO_DICT = {
   fieldReadinessSet: '설정됨',
   fieldReadinessUnset: '미설정',
   toastStorageAutoHealed: '저장 공간 부족으로 오래된 캐시를 자동 정리하고 저장을 복구했습니다.',
+
+  // Commercial Phase 1: Firebase Firestore & Identify Mode Status (상용화 1차)
+  cloudDbLabel: '클라우드 DB',
+  cloudDbConnected: 'Firebase 연결됨',
+  cloudDbUnset: 'Firebase 미설정',
+  identifyModeLabel: '판별 모드',
+  identifyModePersonalKey: '개인 키',
+  identifyModeProxy: '프록시',
+  identifyModeOffline: '오프라인',
 } as const;
 
 export type I18nKey = keyof typeof KO_DICT;
@@ -719,6 +728,15 @@ const EN_DICT: Record<I18nKey, string> = {
   fieldReadinessSet: 'Set',
   fieldReadinessUnset: 'Not set',
   toastStorageAutoHealed: 'Auto-healed storage quota by pruning old cache and retrying save.',
+
+  // Commercial Phase 1: Firebase Firestore & Identify Mode Status (상용화 1차)
+  cloudDbLabel: 'Cloud DB',
+  cloudDbConnected: 'Firebase Connected',
+  cloudDbUnset: 'Firebase Not set',
+  identifyModeLabel: 'Scan Mode',
+  identifyModePersonalKey: 'Personal Key',
+  identifyModeProxy: 'Proxy',
+  identifyModeOffline: 'Offline',
 };
 
 export function t(locale: ResolvedLocale, key: I18nKey): string {

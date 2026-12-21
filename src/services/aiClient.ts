@@ -17,6 +17,7 @@ import { buildFeedbackPromptContext } from '../utils/feedbackInjector.ts';
 
 export const AI_CLIENT_CONFIG = {
   baseUrl: (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, ''),
+  proxyUrl: (import.meta.env.VITE_AI_PROXY_URL || '').replace(/\/$/, ''),
   timeoutMs: 22000, // 22s timeout for weak mountain signal protection
   endpoints: {
     identify: '/api/identify',
@@ -25,6 +26,16 @@ export const AI_CLIENT_CONFIG = {
     followup: '/api/followup',
   },
 } as const;
+
+export type ActiveIdentifyMode = 'proxy' | 'personal_key' | 'offline';
+
+export function getActiveIdentifyMode(isOnline: boolean): ActiveIdentifyMode {
+  if (!isOnline) return 'offline';
+  if (AI_CLIENT_CONFIG.proxyUrl) return 'proxy';
+  if (getStoredGeminiApiKey()) return 'personal_key';
+  if (AI_CLIENT_CONFIG.baseUrl) return 'proxy';
+  return 'offline';
+}
 
 export const WEAK_SIGNAL_TIMEOUT_MESSAGE =
   '신호가 불안정합니다. 임시 보관함에 저장하고 나중에 분석해 보세요.';
@@ -417,7 +428,8 @@ export function buildAiHeaders(extra?: Record<string, string>): Record<string, s
 }
 
 function getEndpointUrl(path: string): string {
-  return `${AI_CLIENT_CONFIG.baseUrl}${path}`;
+  const base = AI_CLIENT_CONFIG.proxyUrl || AI_CLIENT_CONFIG.baseUrl;
+  return `${base}${path}`;
 }
 
 function mapHttpErrorCode(status: number, message: string, serverCode?: string): AiErrorCode {
@@ -944,8 +956,8 @@ export async function identifyImages<T = any>(
     payload.feedbackRules = feedbackCtx.text;
   }
 
-  // Direct Gemini REST API path when user configured a personal key in Settings (works on GitHub Pages)
-  const localApiKey = getStoredGeminiApiKey();
+  // Direct Gemini REST API path when no proxy is configured and user has a personal key in Settings
+  const localApiKey = !AI_CLIENT_CONFIG.proxyUrl ? getStoredGeminiApiKey() : '';
   if (localApiKey) {
     const isEnglish = lang === 'en';
     const contextLines: string[] = [];
@@ -1029,7 +1041,7 @@ export async function searchWildEdible<T = any>(
     }
   }
 
-  const localApiKey = getStoredGeminiApiKey();
+  const localApiKey = !AI_CLIENT_CONFIG.proxyUrl ? getStoredGeminiApiKey() : '';
   let freshData: T;
   if (localApiKey) {
     const isEnglish = lang === 'en';
@@ -1085,7 +1097,7 @@ export async function reverifyResult<T = any>(
   answers: ReverifyAnswerPayload[]
 ): Promise<T> {
   const lang = getActiveLocale();
-  const localApiKey = getStoredGeminiApiKey();
+  const localApiKey = !AI_CLIENT_CONFIG.proxyUrl ? getStoredGeminiApiKey() : '';
   if (localApiKey) {
     const isEnglish = lang === 'en';
     const prompt = `${
@@ -1130,7 +1142,7 @@ export async function askFollowupQuestion(
   history: FollowupHistoryItem[]
 ): Promise<FollowupResponse> {
   const lang = getActiveLocale();
-  const localApiKey = getStoredGeminiApiKey();
+  const localApiKey = !AI_CLIENT_CONFIG.proxyUrl ? getStoredGeminiApiKey() : '';
   if (localApiKey) {
     const ctx = (resultContext || {}) as Record<string, any>;
     const status = String(ctx.status || 'CAUTION').toUpperCase();

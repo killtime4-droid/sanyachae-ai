@@ -43,9 +43,9 @@ import { getStoredPlantNetApiKey } from './plantnetClient.ts';
 import { safeGetJson, safeSetItem } from './storageGuard.ts';
 
 export const BACKUP_SCHEMA_VERSION = 1;
-export const BACKUP_APP_VERSION = 'v6.2 (영속 3차)';
-export const BACKUP_APP_VERSION_EN = 'v6.2 (Immortal 3)';
-export const CURRENT_SW_CACHE_KEY = 'sanyachae-static-v8-immortal-3';
+export const BACKUP_APP_VERSION = 'v7.0 (상용화 1차 - Firebase)';
+export const BACKUP_APP_VERSION_EN = 'v7.0 (Commercial 1 - Firebase)';
+export const CURRENT_SW_CACHE_KEY = 'sanyachae-static-v9-firebase-1';
 export const STALE_GBIF_CACHE_DAYS = 90;
 const STALE_GBIF_CACHE_MS = STALE_GBIF_CACHE_DAYS * 24 * 60 * 60 * 1000;
 const MAX_MERGED_GBIF_ENTRIES = 150;

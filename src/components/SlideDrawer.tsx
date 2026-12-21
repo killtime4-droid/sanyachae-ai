@@ -52,6 +52,8 @@ import {
   pruneStaleGbifCache,
   type OfflineCacheLifecycleStats,
 } from '../utils/backupManager.ts';
+import { isFirebaseConfigured } from '../utils/firebaseClient.ts';
+import { getActiveIdentifyMode } from '../services/aiClient.ts';
 import { AppLocaleSetting, ResolvedLocale, t } from '../i18n.ts';
 
 const ESTIMATED_LOCAL_STORAGE_QUOTA_BYTES = 5 * 1024 * 1024;
@@ -546,6 +548,40 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                 </button>
               )}
             </div>
+            {/* Commercial Phase 1: Cloud DB & Identify Mode 1-Line Status */}
+            {(() => {
+              const fbConnected = isFirebaseConfigured();
+              const scanMode = getActiveIdentifyMode(isOnline);
+              const scanModeText =
+                scanMode === 'proxy'
+                  ? t(locale, 'identifyModeProxy')
+                  : scanMode === 'personal_key'
+                  ? t(locale, 'identifyModePersonalKey')
+                  : t(locale, 'identifyModeOffline');
+              return (
+                <div
+                  className="text-[11px] text-[var(--text-secondary)] pt-1.5 mt-1 border-t border-[var(--border-hairline)] flex items-center flex-wrap gap-x-1.5 gap-y-0.5"
+                  style={{ fontWeight: 400 }}
+                >
+                  <span>
+                    {t(locale, 'cloudDbLabel')}:{' '}
+                    <span
+                      className={fbConnected ? 'text-[var(--accent)]' : 'text-[var(--text-primary)]'}
+                      style={{ fontWeight: fbConnected ? 500 : 400 }}
+                    >
+                      {fbConnected ? t(locale, 'cloudDbConnected') : t(locale, 'cloudDbUnset')}
+                    </span>
+                  </span>
+                  <span>·</span>
+                  <span>
+                    {t(locale, 'identifyModeLabel')}:{' '}
+                    <span className="text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
+                      {scanModeText}
+                    </span>
+                  </span>
+                </div>
+              );
+            })()}
           </div>
 
           {/* Section 1: Display & Power */}
@@ -1508,8 +1544,8 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
             <div className="flex items-center justify-between gap-2">
               <span className="text-[var(--text-primary)] truncate">
                 {en
-                  ? 'Sanyachae AI · Field Guide v6.2 (Immortal 3)'
-                  : '산야채-ai · Field Guide v6.2 (영속 3차)'}
+                  ? 'Sanyachae AI · Field Guide v7.0 (Commercial 1 - Firebase)'
+                  : '산야채-ai · Field Guide v7.0 (상용화 1차 - Firebase)'}
               </span>
               <button
                 type="button"

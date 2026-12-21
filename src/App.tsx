@@ -72,6 +72,7 @@ import {
   SpeechSessionHandle
 } from './utils/speechRecognition.ts';
 import {
+  AI_CLIENT_CONFIG,
   identifyImages,
   searchWildEdible,
   requestCustomRecipe,
@@ -134,6 +135,10 @@ import {
   evaluateDualCrossCheck,
   type CrossCheckSummary,
 } from './utils/crossCheck.ts';
+import {
+  incrementFirestoreDailyUsage,
+  logAnonymousSharedSpecies,
+} from './utils/firebaseClient.ts';
 import {
   fetchPublicWikiSummary,
   resolveSpeciesReferencePhoto,
@@ -6919,6 +6924,19 @@ export default function App() {
         locale
       ).result;
       setTodayPhotoCount(incrementTodayPhotoIdentifyCount());
+      // Commercial Phase 1: Non-blocking Firestore daily quota & anonymous shared species log
+      void incrementFirestoreDailyUsage();
+      void logAnonymousSharedSpecies({
+        scientificName: enrichedData.scientific_name || '',
+        commonName: enrichedData.name || '',
+        safetyLevel: enrichedData.status,
+        confidence: enrichedData.confidence,
+        modelSource: AI_CLIENT_CONFIG.proxyUrl
+          ? 'proxy'
+          : crossCheck.status !== 'single'
+          ? 'gemini+plantnet'
+          : 'gemini',
+      });
       setPhotoResult(enrichedData);
       pushRecentPhotoCheck(enrichedData);
       triggerSafetyHaptic(enrichedData.status);
@@ -7240,6 +7258,18 @@ export default function App() {
         }
 
         setTodayPhotoCount(incrementTodayPhotoIdentifyCount());
+        void incrementFirestoreDailyUsage();
+        void logAnonymousSharedSpecies({
+          scientificName: finalData.scientific_name || '',
+          commonName: finalData.name || '',
+          safetyLevel: finalData.status,
+          confidence: finalData.confidence,
+          modelSource: AI_CLIENT_CONFIG.proxyUrl
+            ? 'proxy'
+            : crossCheck.status !== 'single'
+            ? 'gemini+plantnet'
+            : 'gemini',
+        });
         await updateQueueItem({
           ...item,
           analyzed: true,
