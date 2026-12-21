@@ -54,6 +54,11 @@ import {
 } from '../utils/backupManager.ts';
 import { isFirebaseConfigured } from '../utils/firebaseClient.ts';
 import { getActiveIdentifyMode } from '../services/aiClient.ts';
+import {
+  clearTemporaryCachesOnly,
+  getStorageBreakdownStats,
+  type StorageBreakdownStats,
+} from '../utils/storageGuard.ts';
 import { AppLocaleSetting, ResolvedLocale, t } from '../i18n.ts';
 
 const ESTIMATED_LOCAL_STORAGE_QUOTA_BYTES = 5 * 1024 * 1024;
@@ -183,7 +188,11 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
   const [cacheStats, setCacheStats] = useState<OfflineCacheLifecycleStats>(() =>
     getOfflineCacheLifecycleStats()
   );
+  const [storageBreakdown, setStorageBreakdown] = useState<StorageBreakdownStats>(() =>
+    getStorageBreakdownStats()
+  );
   const [immortalRestoreSummary, setImmortalRestoreSummary] = useState<string | null>(null);
+  const [emergencyCardOpen, setEmergencyCardOpen] = useState<boolean>(false);
 
   useEffect(() => {
     if (!open) return;
@@ -224,7 +233,9 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
     setConstellationStatus(getConstellationStatus());
     setInjectedRuleCount(getInjectedRuleCount());
     setCacheStats(getOfflineCacheLifecycleStats());
+    setStorageBreakdown(getStorageBreakdownStats());
     setImmortalRestoreSummary(null);
+    setEmergencyCardOpen(false);
     setApiKeyEditing(false);
     setApiKeyDraft('');
     setPlantNetEditing(false);
@@ -358,6 +369,7 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
   const handlePruneStaleCache = () => {
     const res = pruneStaleGbifCache();
     setCacheStats(getOfflineCacheLifecycleStats());
+    setStorageBreakdown(getStorageBreakdownStats());
     setConstellationStatus(getConstellationStatus());
     if (res.removedCount === 0) {
       onShowToast?.(t(locale, 'toastImmortalPruneNone'));
@@ -368,6 +380,14 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
         ? `Pruned ${res.removedCount} stale GBIF cache entr${res.removedCount === 1 ? 'y' : 'ies'}.`
         : `90일 초과 GBIF 캐시 ${res.removedCount}건을 정리했습니다.`
     );
+  };
+
+  const handleClearTempCachesOnly = () => {
+    clearTemporaryCachesOnly();
+    setCacheStats(getOfflineCacheLifecycleStats());
+    setStorageBreakdown(getStorageBreakdownStats());
+    setConstellationStatus(getConstellationStatus());
+    onShowToast?.(t(locale, 'toastClearCacheOnlyDone'));
   };
 
   const handleJumpToApiKeySetup = () => {
@@ -1100,8 +1120,13 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
               </span>
               <p className="text-xs tabular-nums text-[var(--text-primary)]" style={{ fontWeight: 400 }}>
                 {en
-                  ? `Storage ${cacheStats.storageUsedKb}KB · GBIF ${cacheStats.gbifTotalCount} (>90d: ${cacheStats.gbifStaleCount})`
-                  : `저장 ${cacheStats.storageUsedKb}KB · GBIF ${cacheStats.gbifTotalCount}건 (90일 초과 ${cacheStats.gbifStaleCount}건)`}
+                  ? `Storage: ${storageBreakdown.totalKb} KB (Guide ${storageBreakdown.userSpeciesCount} · Notes ${storageBreakdown.fieldNotesCount})`
+                  : `저장공간: ${storageBreakdown.totalKb} KB (도감 ${storageBreakdown.userSpeciesCount} · 메모 ${storageBreakdown.fieldNotesCount})`}
+              </p>
+              <p className="text-[11px] tabular-nums text-[var(--text-secondary)]" style={{ fontWeight: 400 }}>
+                {en
+                  ? `GBIF Cache ${cacheStats.gbifTotalCount} (>90d: ${cacheStats.gbifStaleCount})`
+                  : `GBIF 캐시 ${cacheStats.gbifTotalCount}건 (90일 초과 ${cacheStats.gbifStaleCount}건)`}
               </p>
               <div className="grid grid-cols-2 gap-1.5">
                 <button
@@ -1123,15 +1148,26 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
                   <span className="truncate">{t(locale, 'drawerImmortalRestoreBtn')}</span>
                 </button>
               </div>
-              <button
-                type="button"
-                onClick={handlePruneStaleCache}
-                className="w-full py-2 px-3 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-xs text-[var(--text-secondary)] flex items-center justify-center gap-1.5 transition"
-                style={{ fontWeight: 400 }}
-              >
-                <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                <span>{t(locale, 'drawerImmortalPruneBtn')}</span>
-              </button>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleClearTempCachesOnly}
+                  className="py-2 px-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-[11px] text-[var(--text-primary)] flex items-center justify-center gap-1 transition"
+                  style={{ fontWeight: 500 }}
+                >
+                  <Trash2 className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                  <span className="truncate">{t(locale, 'drawerClearCacheOnlyBtn')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePruneStaleCache}
+                  className="py-2 px-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-[11px] text-[var(--text-secondary)] flex items-center justify-center gap-1 transition"
+                  style={{ fontWeight: 400 }}
+                >
+                  <Clock className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{t(locale, 'drawerImmortalPruneBtn')}</span>
+                </button>
+              </div>
               {immortalRestoreSummary && (
                 <p className="text-[11px] tabular-nums text-[var(--accent)] leading-snug" style={{ fontWeight: 500 }}>
                   {immortalRestoreSummary}
@@ -1460,6 +1496,24 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
               </button>
             )}
 
+            {/* Immortal Phase 5: Offline Emergency Safety Card */}
+            <button
+              type="button"
+              onClick={() => setEmergencyCardOpen(true)}
+              className="w-full min-h-[44px] px-5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition"
+            >
+              <span className="min-w-0 flex flex-col">
+                <span className="flex items-center gap-2 text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
+                  <ShieldAlert className="w-4 h-4 text-[var(--safe-toxic)] shrink-0" />
+                  <span>{t(locale, 'drawerEmergencyCardBtn')}</span>
+                </span>
+                <span className="text-[11px] text-[var(--text-secondary)] pl-6 mt-0.5 truncate" style={{ fontWeight: 400 }}>
+                  {t(locale, 'drawerEmergencyCardSub')}
+                </span>
+              </span>
+              <ChevronRight className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0" />
+            </button>
+
             <button
               type="button"
               onClick={() => {
@@ -1546,8 +1600,8 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
             <div className="flex items-center justify-between gap-2">
               <span className="text-[var(--text-primary)] truncate">
                 {en
-                  ? 'Sanyachae AI · Field Guide v6.3 (Immortal 4)'
-                  : '산야채-ai · Field Guide v6.3 (영속 4차)'}
+                  ? 'Sanyachae AI · Field Guide v6.4 (Immortal 5)'
+                  : '산야채-ai · Field Guide v6.4 (영속 5차)'}
               </span>
               <button
                 type="button"
@@ -1565,6 +1619,84 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
           </div>
         </div>
       </aside>
+
+      {/* Immortal Phase 5: Offline Emergency Safety Card Modal (Zero network required) */}
+      {emergencyCardOpen && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/65 flex items-center justify-center p-4 animate-fadeIn"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t(locale, 'emergencyCardTitle')}
+          onClick={(e) => {
+            e.stopPropagation();
+            setEmergencyCardOpen(false);
+          }}
+        >
+          <div
+            className="w-full max-w-sm bg-[var(--bg-canvas)] border border-[var(--border-hairline)] rounded-lg overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3.5 border-b border-[var(--border-hairline)] flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-sm text-[var(--text-primary)] flex items-center gap-1.5" style={{ fontWeight: 500 }}>
+                  <ShieldAlert className="w-4 h-4 text-[var(--safe-toxic)] shrink-0" />
+                  <span>{t(locale, 'emergencyCardTitle')}</span>
+                </h3>
+                <p className="text-[11px] text-[var(--text-secondary)] mt-0.5" style={{ fontWeight: 400 }}>
+                  {t(locale, 'emergencyCardSubtitle')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEmergencyCardOpen(false)}
+                className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition shrink-0"
+                aria-label={t(locale, 'closeBtn')}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="divide-y divide-[var(--border-hairline)] px-4 text-xs">
+              {(
+                [
+                  { title: t(locale, 'emergencyStep1Title'), desc: t(locale, 'emergencyStep1Desc') },
+                  { title: t(locale, 'emergencyStep2Title'), desc: t(locale, 'emergencyStep2Desc') },
+                  { title: t(locale, 'emergencyStep3Title'), desc: t(locale, 'emergencyStep3Desc') },
+                  { title: t(locale, 'emergencyStep4Title'), desc: t(locale, 'emergencyStep4Desc') },
+                ] as const
+              ).map((step) => (
+                <div key={step.title} className="py-3 flex flex-col gap-1">
+                  <p className="text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
+                    {step.title}
+                  </p>
+                  <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed" style={{ fontWeight: 400 }}>
+                    {step.desc}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <div className="px-4 py-3 border-t border-[var(--border-hairline)] bg-[var(--bg-inset)] flex items-center justify-between gap-2">
+              <a
+                href="tel:119"
+                className="px-3 py-2 rounded-md border border-[var(--safe-toxic)] text-[var(--safe-toxic)] hover:opacity-80 text-xs inline-flex items-center gap-1.5 transition"
+                style={{ fontWeight: 500 }}
+              >
+                <PhoneCall className="w-3.5 h-3.5 shrink-0" />
+                <span>{t(locale, 'emergencyCall119Btn')}</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => setEmergencyCardOpen(false)}
+                className="px-3.5 py-2 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white btn-accent-solid text-xs transition"
+                style={{ fontWeight: 500 }}
+              >
+                {t(locale, 'closeBtn')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

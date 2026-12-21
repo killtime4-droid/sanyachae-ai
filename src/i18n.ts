@@ -419,6 +419,23 @@ const KO_DICT = {
   habitatValley: '계곡',
   habitatRidge: '능선',
   offlineNoApiReadiness: '오프라인 도감 활성 · API 미사용 모드',
+
+  // Immortal Phase 5: Storage Breakdown, Cache-Only Clear & Offline Emergency Safety Card (영속 5차)
+  drawerClearCacheOnlyBtn: '캐시만 정리',
+  toastClearCacheOnlyDone: '임시 캐시만 정리했습니다. 내 도감·수정 기록·현장 메모는 그대로 보존됩니다.',
+  drawerEmergencyCardBtn: '비상 안전 카드',
+  drawerEmergencyCardSub: '오프라인 즉시 열람 · 119 응급 행동 요령',
+  emergencyCardTitle: '오프라인 비상 안전 카드',
+  emergencyCardSubtitle: '독초·독버섯 오식 의심 시 즉시 행동 요령',
+  emergencyStep1Title: '1. 즉시 119 연락 및 응급실 이동',
+  emergencyStep1Desc: '구토·복통·어지럼증이 약하더라도 지체 없이 119에 신고하고, 섭취 시각과 대략적인 섭취량을 전달하세요.',
+  emergencyStep2Title: '2. 섭취물 실물·사진 보관',
+  emergencyStep2Desc: '남은 식물·버섯 실물, 조리 전 촬영 사진, 토사물 일부를 지퍼백 등에 보관해 의료진에게 제시하세요.',
+  emergencyStep3Title: '3. 억지로 구토 유도 금지',
+  emergencyStep3Desc: '의식이 흐리거나 독성 성분이 불명확할 때 억지로 토하게 하면 기도 흡인·식도 손상 위험이 커집니다.',
+  emergencyStep4Title: '4. 동반자 확인 및 민간요법 금지',
+  emergencyStep4Desc: '함께 섭취한 동반자도 증상 유무와 관계없이 함께 진료를 받으세요. 소금물·우유 등 검증되지 않은 처치는 피하세요.',
+  emergencyCall119Btn: '119 응급 전화 걸기',
 } as const;
 
 export type I18nKey = keyof typeof KO_DICT;
@@ -797,6 +814,23 @@ const EN_DICT: Record<I18nKey, string> = {
   habitatValley: 'Valley',
   habitatRidge: 'Ridge',
   offlineNoApiReadiness: 'Offline Guide Active · No-API Mode',
+
+  // Immortal Phase 5: Storage Breakdown, Cache-Only Clear & Offline Emergency Safety Card (영속 5차)
+  drawerClearCacheOnlyBtn: 'Clear Cache Only',
+  toastClearCacheOnlyDone: 'Temporary caches cleared. Your local DB, edits, and field notes remain safe.',
+  drawerEmergencyCardBtn: 'Emergency Safety Card',
+  drawerEmergencyCardSub: 'Offline instant guide · Toxic ingestion steps',
+  emergencyCardTitle: 'Offline Emergency Safety Card',
+  emergencyCardSubtitle: 'Immediate steps for suspected toxic plant/mushroom ingestion',
+  emergencyStep1Title: '1. Call Emergency Services (119 / Local ER) Immediately',
+  emergencyStep1Desc: 'Do not wait for severe symptoms. Report the exact time of ingestion and approximate amount consumed.',
+  emergencyStep2Title: '2. Keep Remaining Sample & Photos',
+  emergencyStep2Desc: 'Bring any leftover plant/mushroom specimen, raw photos, or a sample of vomit so clinicians can identify the toxin.',
+  emergencyStep3Title: '3. Do Not Force Vomiting',
+  emergencyStep3Desc: 'Inducing vomiting can cause airway aspiration or esophageal injury, especially if drowsiness or confusion occurs.',
+  emergencyStep4Title: '4. Check Companions & Avoid Home Remedies',
+  emergencyStep4Desc: 'Anyone who shared the meal should seek medical evaluation even without symptoms. Avoid salt water or unverified remedies.',
+  emergencyCall119Btn: 'Call 119 Emergency',
 };
 
 export function t(locale: ResolvedLocale, key: I18nKey): string {

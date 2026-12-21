@@ -48,9 +48,9 @@ import {
 } from './fieldNotes.ts';
 
 export const BACKUP_SCHEMA_VERSION = 1;
-export const BACKUP_APP_VERSION = 'v6.3 (영속 4차)';
-export const BACKUP_APP_VERSION_EN = 'v6.3 (Immortal 4)';
-export const CURRENT_SW_CACHE_KEY = 'sanyachae-static-v10-immortal-4';
+export const BACKUP_APP_VERSION = 'v6.4 (영속 5차)';
+export const BACKUP_APP_VERSION_EN = 'v6.4 (Immortal 5)';
+export const CURRENT_SW_CACHE_KEY = 'sanyachae-static-v11-immortal-5';
 export const STALE_GBIF_CACHE_DAYS = 90;
 const STALE_GBIF_CACHE_MS = STALE_GBIF_CACHE_DAYS * 24 * 60 * 60 * 1000;
 const MAX_MERGED_GBIF_ENTRIES = 150;

@@ -14,6 +14,24 @@ import { recordSystemEvent } from './systemEventLog.ts';
 
 const GBIF_CACHE_KEY = 'gbifCache';
 const CONSTELLATION_STATUS_KEY = 'sanyachae_constellation_status_v1';
+const USER_SPECIES_KEY = 'userSpeciesDb';
+const FIELD_NOTES_KEY = 'sanyachae_field_notes';
+const SEARCH_CACHE_KEY = 'sanyachae_search_cache_v1';
+
+export interface StorageBreakdownStats {
+  totalKb: number;
+  userSpeciesCount: number;
+  fieldNotesCount: number;
+  gbifCacheCount: number;
+  searchCacheCount: number;
+}
+
+export interface ClearTempCacheResult {
+  clearedGbif: number;
+  clearedSearch: number;
+  clearedWiki: number;
+  freedKb: number;
+}
 
 export interface SafeSetItemResult {
   ok: boolean;
@@ -150,4 +168,93 @@ export function safeGetJson<T>(key: string, fallback: T): T {
     incrementConstellationRepairedCount();
     return fallback;
   }
+}
+
+function measureLocalStorageTotalBytes(): number {
+  let total = 0;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k) continue;
+      const v = localStorage.getItem(k) || '';
+      total += (k.length + v.length) * 2;
+    }
+  } catch {
+    total = 0;
+  }
+  return total;
+}
+
+/**
+ * Returns total localStorage usage (KB) and entry counts for key collections.
+ */
+export function getStorageBreakdownStats(): StorageBreakdownStats {
+  const totalBytes = measureLocalStorageTotalBytes();
+  const userSpecies = safeGetJson<unknown>(USER_SPECIES_KEY, []);
+  const fieldNotes = safeGetJson<unknown>(FIELD_NOTES_KEY, []);
+  const gbifMap = safeGetJson<Record<string, unknown>>(GBIF_CACHE_KEY, {});
+  const searchCache = safeGetJson<unknown>(SEARCH_CACHE_KEY, []);
+
+  return {
+    totalKb: Math.max(0, Math.round(totalBytes / 1024)),
+    userSpeciesCount: Array.isArray(userSpecies) ? userSpecies.length : 0,
+    fieldNotesCount: Array.isArray(fieldNotes) ? fieldNotes.length : 0,
+    gbifCacheCount:
+      gbifMap && typeof gbifMap === 'object' && !Array.isArray(gbifMap)
+        ? Object.keys(gbifMap).length
+        : 0,
+    searchCacheCount: Array.isArray(searchCache) ? searchCache.length : 0,
+  };
+}
+
+/**
+ * Safely clears ONLY temporary caches (`gbifCache`, `sanyachae_search_cache_v1`,
+ * and temporary wiki/image cache keys).
+ * STRICTLY PROTECTS `userSpeciesDb`, `userOverrides`, `sanyachae_field_notes`,
+ * encyclopedia logs, and personal API keys.
+ */
+export function clearTemporaryCachesOnly(): ClearTempCacheResult {
+  const beforeBytes = measureLocalStorageTotalBytes();
+  const statsBefore = getStorageBreakdownStats();
+  let clearedWiki = 0;
+
+  try {
+    localStorage.removeItem(GBIF_CACHE_KEY);
+    localStorage.removeItem(SEARCH_CACHE_KEY);
+
+    // Clear any temporary Wikipedia / Wikimedia public cache keys only
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k) continue;
+      if (
+        k.startsWith('sanyachae_wiki_') ||
+        k.startsWith('sanyachae_photo_cache_') ||
+        k.startsWith('wiki_summary_cache')
+      ) {
+        keysToRemove.push(k);
+      }
+    }
+    for (const k of keysToRemove) {
+      localStorage.removeItem(k);
+      clearedWiki += 1;
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  const afterBytes = measureLocalStorageTotalBytes();
+  const freedKb = Math.max(0, Math.round((beforeBytes - afterBytes) / 1024));
+
+  recordSystemEvent(
+    '백업 복원',
+    `임시 캐시 정리 완료: GBIF ${statsBefore.gbifCacheCount}건·검색 ${statsBefore.searchCacheCount}건 정리 (${freedKb}KB 확보, 도감·메모 보존)`
+  );
+
+  return {
+    clearedGbif: statsBefore.gbifCacheCount,
+    clearedSearch: statsBefore.searchCacheCount,
+    clearedWiki,
+    freedKb,
+  };
 }
