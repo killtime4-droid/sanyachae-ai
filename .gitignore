@@ -9,7 +9,9 @@ coverage/
 !.env.example
 *.keystore
 *.jks
+key.properties
 android/local.properties
+android/app/release/
 android/.gradle/
 android/build/
 android/app/build/

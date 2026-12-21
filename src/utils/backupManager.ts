@@ -48,9 +48,9 @@ import {
 } from './fieldNotes.ts';
 
 export const BACKUP_SCHEMA_VERSION = 1;
-export const BACKUP_APP_VERSION = 'v6.5 (출시 준비 1차 - Capacitor)';
-export const BACKUP_APP_VERSION_EN = 'v6.5 (Release Prep 1 - Capacitor)';
-export const CURRENT_SW_CACHE_KEY = 'sanyachae-static-v12-cap-1';
+export const BACKUP_APP_VERSION = 'v6.6 (출시 준비 2차 - AAB)';
+export const BACKUP_APP_VERSION_EN = 'v6.6 (Release Prep 2 - AAB)';
+export const CURRENT_SW_CACHE_KEY = 'sanyachae-static-v13-cap-2';
 export const STALE_GBIF_CACHE_DAYS = 90;
 const STALE_GBIF_CACHE_MS = STALE_GBIF_CACHE_DAYS * 24 * 60 * 60 * 1000;
 const MAX_MERGED_GBIF_ENTRIES = 150;
