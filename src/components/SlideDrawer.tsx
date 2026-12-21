@@ -1600,8 +1600,8 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
             <div className="flex items-center justify-between gap-2">
               <span className="text-[var(--text-primary)] truncate">
                 {en
-                  ? 'Sanyachae AI · Field Guide v6.4 (Immortal 5)'
-                  : '산야채-ai · Field Guide v6.4 (영속 5차)'}
+                  ? 'Sanyachae AI · Field Guide v6.5 (Release Prep 1 - Capacitor)'
+                  : '산야채-ai · Field Guide v6.5 (출시 준비 1차 - Capacitor)'}
               </span>
               <button
                 type="button"

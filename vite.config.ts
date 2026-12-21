@@ -5,8 +5,9 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
+  const isAndroidTarget = process.env.VITE_APP_TARGET === 'android';
   return {
-    base: './',
+    base: isAndroidTarget ? './' : './',
     plugins: [
       react(),
       tailwindcss(),
