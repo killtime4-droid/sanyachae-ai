@@ -28,6 +28,7 @@ import { buildLocalHikingProfile } from '../utils/hikingProfile.ts';
 import EncyclopediaCompareModal from './EncyclopediaCompareModal.tsx';
 import SafetyReviewModal from './SafetyReviewModal.tsx';
 import { ResolvedLocale, t } from '../i18n.ts';
+import { matchesSmartKoreanQuery } from '../utils/koreanSearch.ts';
 
 export interface EncyclopediaTabProps {
   locale?: ResolvedLocale;
@@ -180,7 +181,13 @@ const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({
         .join(' ')
         .toLowerCase();
 
-      return haystack.includes(normalizedLocalQuery);
+      return matchesSmartKoreanQuery(localQuery, [
+        haystack,
+        item.name,
+        item.scientific_name,
+        item.category,
+        item.fieldMemo,
+      ]);
     })
     .slice()
     .sort((a, b) => {

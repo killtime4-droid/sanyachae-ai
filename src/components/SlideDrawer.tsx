@@ -529,22 +529,24 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
               className="text-xs text-[var(--text-primary)] leading-snug flex items-center flex-wrap gap-x-1.5 gap-y-0.5"
               style={{ fontWeight: 400 }}
             >
-              <span>{t(locale, 'fieldReadinessDbReady')}</span>
-              <span className="text-[var(--text-secondary)]">·</span>
-              <span>{t(locale, 'fieldReadinessGuardActive')}</span>
-              <span className="text-[var(--text-secondary)]">·</span>
               {storedApiKey || apiKeyStatus === 'configured' ? (
-                <span className="text-[var(--accent)]" style={{ fontWeight: 500 }}>
-                  {t(locale, 'fieldReadinessApiKey')} {t(locale, 'fieldReadinessSet')}
-                </span>
+                <>
+                  <span>{t(locale, 'fieldReadinessDbReady')}</span>
+                  <span className="text-[var(--text-secondary)]">·</span>
+                  <span>{t(locale, 'fieldReadinessGuardActive')}</span>
+                  <span className="text-[var(--text-secondary)]">·</span>
+                  <span className="text-[var(--accent)]" style={{ fontWeight: 500 }}>
+                    {t(locale, 'fieldReadinessApiKey')} {t(locale, 'fieldReadinessSet')}
+                  </span>
+                </>
               ) : (
                 <button
                   type="button"
                   onClick={handleJumpToApiKeySetup}
-                  className="text-[var(--accent)] underline underline-offset-2 hover:opacity-80 transition text-left"
-                  style={{ fontWeight: 500 }}
+                  className="text-[var(--text-primary)] hover:text-[var(--accent)] transition text-left"
+                  style={{ fontWeight: 400 }}
                 >
-                  {t(locale, 'fieldReadinessApiKey')} {t(locale, 'fieldReadinessUnset')}
+                  {t(locale, 'offlineNoApiReadiness')}
                 </button>
               )}
             </div>
@@ -1544,8 +1546,8 @@ const SlideDrawer: React.FC<SlideDrawerProps> = ({
             <div className="flex items-center justify-between gap-2">
               <span className="text-[var(--text-primary)] truncate">
                 {en
-                  ? 'Sanyachae AI · Field Guide v7.0 (Commercial 1 - Firebase)'
-                  : '산야채-ai · Field Guide v7.0 (상용화 1차 - Firebase)'}
+                  ? 'Sanyachae AI · Field Guide v7.1 (Constellation 5)'
+                  : '산야채-ai · Field Guide v7.1 (성좌 5차)'}
               </span>
               <button
                 type="button"

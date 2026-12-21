@@ -508,7 +508,7 @@ const AppStatusModal: React.FC<AppStatusModalProps> = ({
           {/* Quiet Version & Offline DB Status Footer */}
           <div className="pt-2.5 mt-0.5 border-t border-white/[0.06] flex flex-col gap-0.5 text-[10px] text-slate-500">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-medium text-slate-400">산야채-ai · Field Guide v7.0 (상용화 1차 - Firebase)</span>
+              <span className="font-medium text-slate-400">산야채-ai · Field Guide v7.1 (성좌 5차)</span>
               <span className="font-mono shrink-0">
                 독초·독버섯 {OFFLINE_TOXIC_REFERENCE_PAIRS.length}종 내장
               </span>

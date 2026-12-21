@@ -41,11 +41,16 @@ import {
 import { getStoredGeminiApiKey } from './apiKeyStorage.ts';
 import { getStoredPlantNetApiKey } from './plantnetClient.ts';
 import { safeGetJson, safeSetItem } from './storageGuard.ts';
+import {
+  FIELD_NOTES_STORAGE_KEY,
+  getAllFieldNotes,
+  type FieldNoteEntry,
+} from './fieldNotes.ts';
 
 export const BACKUP_SCHEMA_VERSION = 1;
-export const BACKUP_APP_VERSION = 'v7.0 (상용화 1차 - Firebase)';
-export const BACKUP_APP_VERSION_EN = 'v7.0 (Commercial 1 - Firebase)';
-export const CURRENT_SW_CACHE_KEY = 'sanyachae-static-v9-firebase-1';
+export const BACKUP_APP_VERSION = 'v7.1 (성좌 5차)';
+export const BACKUP_APP_VERSION_EN = 'v7.1 (Constellation 5)';
+export const CURRENT_SW_CACHE_KEY = 'sanyachae-static-v10-constellation-5';
 export const STALE_GBIF_CACHE_DAYS = 90;
 const STALE_GBIF_CACHE_MS = STALE_GBIF_CACHE_DAYS * 24 * 60 * 60 * 1000;
 const MAX_MERGED_GBIF_ENTRIES = 150;
@@ -57,6 +62,7 @@ export interface ImmortalBackupPayload {
   userSpeciesDb: UserSpeciesEntry[];
   userOverrides: UserSpeciesOverride[];
   gbifCache: Record<string, GbifTaxonomyMatch>;
+  fieldNotes?: FieldNoteEntry[];
 }
 
 export interface ExportUserDataResult {
@@ -122,6 +128,7 @@ export function exportUserData(): ExportUserDataResult {
   const userSpeciesDb = getUserSpeciesDb();
   const userOverrides = getUserOverrides();
   const gbifCache = readRawGbifCache();
+  const fieldNotes = getAllFieldNotes();
   const gbifCount = Object.keys(gbifCache).length;
 
   const payload: ImmortalBackupPayload = {
@@ -131,6 +138,7 @@ export function exportUserData(): ExportUserDataResult {
     userSpeciesDb,
     userOverrides,
     gbifCache,
+    fieldNotes,
   };
 
   const filename = `sanyachae-backup-${formatYyyymmdd(new Date())}.json`;
@@ -199,8 +207,9 @@ export function importUserData(rawJsonText: string): ImportUserDataResult {
     Boolean(obj.gbifCache) &&
     typeof obj.gbifCache === 'object' &&
     !Array.isArray(obj.gbifCache);
+  const hasFieldNotesArray = Array.isArray(obj.fieldNotes);
 
-  if (!hasSpeciesArray && !hasOverridesArray && !hasGbifObject) {
+  if (!hasSpeciesArray && !hasOverridesArray && !hasGbifObject && !hasFieldNotesArray) {
     return {
       ok: false,
       errorCode: 'invalid_schema',
@@ -431,6 +440,61 @@ export function importUserData(rawJsonText: string): ImportUserDataResult {
       nextMap[k] = v;
     }
     safeSetItem(GBIF_CACHE_STORAGE_KEY, JSON.stringify(nextMap));
+  }
+
+  // 4. Merge `fieldNotes` (`sanyachae_field_notes`)
+  if (hasFieldNotesArray) {
+    const existingNotes = getAllFieldNotes();
+    const noteMap = new Map<string, FieldNoteEntry>();
+    for (const n of existingNotes) {
+      noteMap.set(n.id, n);
+    }
+
+    for (const rawNote of obj.fieldNotes as unknown[]) {
+      if (!rawNote || typeof rawNote !== 'object' || Array.isArray(rawNote)) continue;
+      const r = rawNote as Record<string, any>;
+      const id = typeof r.id === 'string' && r.id.trim() ? r.id.trim() : '';
+      const speciesKey = typeof r.speciesKey === 'string' ? r.speciesKey.trim() : '';
+      const speciesName = typeof r.speciesName === 'string' ? r.speciesName.trim() : '';
+      if (!id || (!speciesKey && !speciesName)) continue;
+
+      const validSeason =
+        r.season === 'spring' || r.season === 'summer' || r.season === 'autumn' || r.season === 'winter'
+          ? r.season
+          : 'spring';
+      const validHabitat =
+        r.habitat === 'shade' || r.habitat === 'sun' || r.habitat === 'valley' || r.habitat === 'ridge'
+          ? r.habitat
+          : 'shade';
+
+      const candidate: FieldNoteEntry = {
+        id,
+        speciesKey: speciesKey || speciesName,
+        speciesName: speciesName || speciesKey,
+        scientificName: typeof r.scientificName === 'string' ? r.scientificName.trim() : undefined,
+        date: typeof r.date === 'string' && r.date.trim() ? r.date.trim() : new Date().toISOString().slice(0, 10),
+        season: validSeason,
+        habitat: validHabitat,
+        memo: typeof r.memo === 'string' ? r.memo.trim() : '',
+        updatedAt: typeof r.updatedAt === 'number' && Number.isFinite(r.updatedAt) ? r.updatedAt : Date.now(),
+      };
+
+      const prev = noteMap.get(id);
+      if (prev) {
+        mergedCount += 1;
+        if (candidate.updatedAt >= (prev.updatedAt || 0)) {
+          noteMap.set(id, candidate);
+        }
+      } else {
+        addedCount += 1;
+        noteMap.set(id, candidate);
+      }
+    }
+
+    const nextNotes = Array.from(noteMap.values())
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+      .slice(0, 500);
+    safeSetItem(FIELD_NOTES_STORAGE_KEY, JSON.stringify(nextNotes));
   }
 
   // Run integrity audit to keep Constellation status metrics synchronized

@@ -102,11 +102,13 @@ import {
   findMatchedOfflineToxicName,
 } from './utils/offlineToxicReference.ts';
 import {
+  LOCAL_SPECIES_DB,
   findLocalSpeciesMatch,
   findLocalToxicCrossMatch,
   type LocalSpeciesEntry,
 } from './data/speciesDb.ts';
 import {
+  getUserSpeciesDb,
   saveToUserSpeciesDb,
   findUserSpeciesMatch,
   isInUserSpeciesDb,
@@ -139,6 +141,18 @@ import {
   incrementFirestoreDailyUsage,
   logAnonymousSharedSpecies,
 } from './utils/firebaseClient.ts';
+import { matchesSmartKoreanQuery } from './utils/koreanSearch.ts';
+import {
+  getAllFieldNotes,
+  getFieldNotesForSpecies,
+  saveFieldNote,
+  deleteFieldNote,
+  getDefaultSeasonForDate,
+  getTodayDateInputValue,
+  type FieldNoteEntry,
+  type FieldNoteSeason,
+  type FieldNoteHabitat,
+} from './utils/fieldNotes.ts';
 import {
   fetchPublicWikiSummary,
   resolveSpeciesReferencePhoto,
@@ -2043,6 +2057,83 @@ const ResultCardView: React.FC<ResultCardProps> = ({
   const [editSummaryEn, setEditSummaryEn] = useState<string>('');
   const [editCautionKo, setEditCautionKo] = useState<string>('');
   const [editCautionEn, setEditCautionEn] = useState<string>('');
+
+  // Constellation Phase 5: Offline Field Notes Journal state
+  const [speciesFieldNotes, setSpeciesFieldNotes] = useState<FieldNoteEntry[]>(() =>
+    getFieldNotesForSpecies(resData.scientific_name, resData.name)
+  );
+  const [noteFormOpen, setNoteFormOpen] = useState<boolean>(false);
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [noteDate, setNoteDate] = useState<string>(() => getTodayDateInputValue());
+  const [noteSeason, setNoteSeason] = useState<FieldNoteSeason>(() => getDefaultSeasonForDate());
+  const [noteHabitat, setNoteHabitat] = useState<FieldNoteHabitat>('shade');
+  const [noteMemo, setNoteMemo] = useState<string>('');
+
+  useEffect(() => {
+    setSpeciesFieldNotes(getFieldNotesForSpecies(resData.scientific_name, resData.name));
+    setNoteFormOpen(false);
+    setEditingNoteId(null);
+  }, [resData.scientific_name, resData.name]);
+
+  const handleOpenNewFieldNote = () => {
+    const today = getTodayDateInputValue();
+    setEditingNoteId(null);
+    setNoteDate(today);
+    setNoteSeason(getDefaultSeasonForDate(today));
+    setNoteHabitat('shade');
+    setNoteMemo('');
+    setNoteFormOpen((prev) => !prev);
+  };
+
+  const handleEditFieldNote = (note: FieldNoteEntry) => {
+    setEditingNoteId(note.id);
+    setNoteDate(note.date);
+    setNoteSeason(note.season);
+    setNoteHabitat(note.habitat);
+    setNoteMemo(note.memo);
+    setNoteFormOpen(true);
+  };
+
+  const handleSubmitFieldNote = () => {
+    saveFieldNote({
+      id: editingNoteId || undefined,
+      scientificName: resData.scientific_name,
+      speciesName: resData.name,
+      date: noteDate || getTodayDateInputValue(),
+      season: noteSeason,
+      habitat: noteHabitat,
+      memo: noteMemo,
+    });
+    setSpeciesFieldNotes(getFieldNotesForSpecies(resData.scientific_name, resData.name));
+    setNoteFormOpen(false);
+    setEditingNoteId(null);
+    setNoteMemo('');
+    onShowToast?.(t(locale, 'fieldNotesSavedToast'));
+  };
+
+  const handleDeleteFieldNote = (id: string) => {
+    deleteFieldNote(id);
+    setSpeciesFieldNotes(getFieldNotesForSpecies(resData.scientific_name, resData.name));
+    onShowToast?.(t(locale, 'fieldNotesDeletedToast'));
+  };
+
+  const getSeasonLabel = (s: FieldNoteSeason) =>
+    s === 'spring'
+      ? t(locale, 'seasonSpring')
+      : s === 'summer'
+      ? t(locale, 'seasonSummer')
+      : s === 'autumn'
+      ? t(locale, 'seasonAutumn')
+      : t(locale, 'seasonWinter');
+
+  const getHabitatLabel = (h: FieldNoteHabitat) =>
+    h === 'shade'
+      ? t(locale, 'habitatShade')
+      : h === 'sun'
+      ? t(locale, 'habitatSun')
+      : h === 'valley'
+      ? t(locale, 'habitatValley')
+      : t(locale, 'habitatRidge');
 
   // Constellation Phase 2: Asynchronous GBIF v1 taxonomy verification
   const [gbifState, setGbifState] = useState<GbifVerificationState>('idle');
@@ -5922,6 +6013,169 @@ const ResultCardView: React.FC<ResultCardProps> = ({
         );
       })()}
 
+      {/* Constellation Phase 5: Offline Field Notes Journal (`sanyachae_field_notes`) */}
+      <div className="pt-3 border-t border-[var(--border-hairline)] flex flex-col gap-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs text-[var(--text-primary)]" style={{ fontWeight: 500 }}>
+            {t(locale, 'fieldNotesTitle')}{' '}
+            {speciesFieldNotes.length > 0 && (
+              <span className="tabular-nums text-[var(--text-secondary)]" style={{ fontWeight: 400 }}>
+                ({speciesFieldNotes.length})
+              </span>
+            )}
+          </span>
+          <button
+            type="button"
+            onClick={handleOpenNewFieldNote}
+            className="text-[11px] text-[var(--accent)] hover:opacity-80 transition"
+            style={{ fontWeight: 500 }}
+          >
+            {noteFormOpen ? t(locale, 'cancelBtn') : `+ ${t(locale, 'fieldNotesAddBtn')}`}
+          </button>
+        </div>
+
+        {noteFormOpen && (
+          <div className="p-3 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] flex flex-col gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <label className="flex flex-col gap-1">
+                <span className="text-[11px] text-[var(--text-secondary)]">
+                  {t(locale, 'fieldNotesDateLabel')}
+                </span>
+                <input
+                  type="date"
+                  value={noteDate}
+                  onChange={(e) => {
+                    setNoteDate(e.target.value);
+                    setNoteSeason(getDefaultSeasonForDate(e.target.value));
+                  }}
+                  className="px-2.5 py-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+                />
+              </label>
+              <div className="flex flex-col gap-1">
+                <span className="text-[11px] text-[var(--text-secondary)]">
+                  {t(locale, 'fieldNotesSeasonLabel')}
+                </span>
+                <div className="grid grid-cols-4 gap-1">
+                  {(['spring', 'summer', 'autumn', 'winter'] as const).map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => setNoteSeason(s)}
+                      className={`py-1.5 rounded border text-[11px] transition ${
+                        noteSeason === s
+                          ? 'border-[var(--accent)] text-[var(--accent)] bg-[var(--bg-canvas)]'
+                          : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
+                      }`}
+                      style={{ fontWeight: noteSeason === s ? 500 : 400 }}
+                    >
+                      {getSeasonLabel(s)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <span className="text-[11px] text-[var(--text-secondary)]">
+                {t(locale, 'fieldNotesHabitatLabel')}
+              </span>
+              <div className="grid grid-cols-4 gap-1">
+                {(['shade', 'sun', 'valley', 'ridge'] as const).map((h) => (
+                  <button
+                    key={h}
+                    type="button"
+                    onClick={() => setNoteHabitat(h)}
+                    className={`py-1.5 rounded border text-[11px] transition ${
+                      noteHabitat === h
+                        ? 'border-[var(--accent)] text-[var(--accent)] bg-[var(--bg-canvas)]'
+                        : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
+                    }`}
+                    style={{ fontWeight: noteHabitat === h ? 500 : 400 }}
+                  >
+                    {getHabitatLabel(h)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <label className="flex flex-col gap-1">
+              <span className="text-[11px] text-[var(--text-secondary)]">
+                {t(locale, 'fieldNotesMemoLabel')}
+              </span>
+              <textarea
+                rows={2}
+                value={noteMemo}
+                onChange={(e) => setNoteMemo(e.target.value)}
+                placeholder={t(locale, 'fieldNotesMemoPlaceholder')}
+                className="px-2.5 py-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent)] resize-none"
+              />
+            </label>
+
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setNoteFormOpen(false);
+                  setEditingNoteId(null);
+                }}
+                className="px-3 py-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition"
+              >
+                {t(locale, 'cancelBtn')}
+              </button>
+              <button
+                type="button"
+                onClick={handleSubmitFieldNote}
+                className="px-3 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white btn-accent-solid text-xs transition"
+                style={{ fontWeight: 500 }}
+              >
+                {t(locale, 'saveBtn')}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {speciesFieldNotes.length === 0 ? (
+          !noteFormOpen && (
+            <p className="text-[11px] text-[var(--text-secondary)]" style={{ fontWeight: 400 }}>
+              {t(locale, 'fieldNotesEmpty')}
+            </p>
+          )
+        ) : (
+          <div className="divide-y divide-[var(--border-hairline)] border border-[var(--border-hairline)] rounded-md bg-[var(--bg-inset)]">
+            {speciesFieldNotes.map((note) => (
+              <div key={note.id} className="px-3 py-2 flex flex-col gap-1">
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="tabular-nums text-[var(--text-secondary)]" style={{ fontWeight: 400 }}>
+                    {note.date} · {getSeasonLabel(note.season)} · {getHabitatLabel(note.habitat)}
+                  </span>
+                  <div className="inline-flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleEditFieldNote(note)}
+                      className="text-[var(--accent)] hover:opacity-80 transition"
+                    >
+                      {t(locale, 'fieldNotesEditBtn')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteFieldNote(note.id)}
+                      className="text-[var(--safe-toxic)] hover:opacity-80 transition"
+                    >
+                      {t(locale, 'fieldNotesDeleteBtn')}
+                    </button>
+                  </div>
+                </div>
+                {note.memo && (
+                  <p className="text-xs text-[var(--text-primary)] leading-relaxed whitespace-pre-wrap" style={{ fontWeight: 400 }}>
+                    {note.memo}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Accuracy Feedback & Inline Override Loop */}
       <div className="pt-3 border-t border-[var(--border-hairline)] flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-2">
@@ -6713,6 +6967,9 @@ export default function App() {
   const [searchResult, setSearchResult] = useState<WildEdibleResult | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [searchErrorCode, setSearchErrorCode] = useState<AiErrorCode | null>(null);
+  const [searchLocalFilter, setSearchLocalFilter] = useState<
+    'all' | 'EDIBLE' | 'CAUTION' | 'TOXIC' | 'mine'
+  >('all');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -9216,6 +9473,161 @@ export default function App() {
                   {searchSttNotice}
                 </div>
               )}
+
+              {/* Constellation Phase 5: 1-Line Smart Filter Chips & Instant Offline Chosung Matches */}
+              <div className="flex flex-col gap-2 pt-1 border-t border-[var(--border-hairline)]">
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                  {(
+                    [
+                      { id: 'all', label: t(locale, 'filterChipAll') },
+                      { id: 'EDIBLE', label: t(locale, 'filterChipEdible') },
+                      { id: 'CAUTION', label: t(locale, 'filterChipCaution') },
+                      { id: 'TOXIC', label: t(locale, 'filterChipToxic') },
+                      { id: 'mine', label: t(locale, 'filterChipMine') },
+                    ] as const
+                  ).map((chip) => {
+                    const active = searchLocalFilter === chip.id;
+                    return (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setSearchLocalFilter(chip.id)}
+                        className={`px-2.5 py-1 rounded-md border text-[11px] whitespace-nowrap transition ${
+                          active
+                            ? 'border-[var(--accent)] text-[var(--accent)] bg-[var(--bg-inset)]'
+                            : 'border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                        style={{ fontWeight: active ? 500 : 400 }}
+                      >
+                        {chip.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {(searchLocalFilter !== 'all' || searchQuery.trim().length > 0) &&
+                  (() => {
+                    const userList = getUserSpeciesDb();
+                    const fieldNotesList = getAllFieldNotes();
+                    const noteKeys = new Set(fieldNotesList.map((n) => n.speciesKey));
+
+                    type CombinedItem = {
+                      id: string;
+                      nameKo: string;
+                      nameEn: string;
+                      scientificName: string;
+                      safetyLevel: 'EDIBLE' | 'CAUTION' | 'TOXIC';
+                      isMine: boolean;
+                      queryTerm: string;
+                    };
+
+                    const seen = new Set<string>();
+                    const combined: CombinedItem[] = [];
+
+                    for (const u of userList) {
+                      const k = (u.scientificName || u.nameKo || u.nameEn).toLowerCase();
+                      if (!k || seen.has(k)) continue;
+                      seen.add(k);
+                      combined.push({
+                        id: u.id,
+                        nameKo: u.nameKo,
+                        nameEn: u.nameEn,
+                        scientificName: u.scientificName,
+                        safetyLevel: u.safetyLevel,
+                        isMine: true,
+                        queryTerm: locale === 'en' ? u.nameEn || u.scientificName : u.nameKo || u.nameEn,
+                      });
+                    }
+
+                    for (const s of LOCAL_SPECIES_DB) {
+                      const k = (s.scientificName || s.nameKo).toLowerCase();
+                      if (seen.has(k)) continue;
+                      seen.add(k);
+                      const hasNote =
+                        noteKeys.has(`sci:${s.scientificName.toLowerCase().replace(/[^a-z0-9가-힣]/g, '')}`) ||
+                        noteKeys.has(`name:${s.nameKo.toLowerCase().replace(/[^a-z0-9가-힣]/g, '')}`);
+                      combined.push({
+                        id: s.id,
+                        nameKo: s.nameKo,
+                        nameEn: s.nameEn,
+                        scientificName: s.scientificName,
+                        safetyLevel: s.safetyLevel,
+                        isMine: hasNote,
+                        queryTerm: locale === 'en' ? s.nameEn || s.scientificName : s.nameKo,
+                      });
+                    }
+
+                    const matched = combined
+                      .filter((item) => {
+                        if (searchLocalFilter === 'mine' && !item.isMine) return false;
+                        if (
+                          searchLocalFilter !== 'all' &&
+                          searchLocalFilter !== 'mine' &&
+                          item.safetyLevel !== searchLocalFilter
+                        ) {
+                          return false;
+                        }
+                        return matchesSmartKoreanQuery(searchQuery, [
+                          item.nameKo,
+                          item.nameEn,
+                          item.scientificName,
+                        ]);
+                      })
+                      .slice(0, 12);
+
+                    if (matched.length === 0) {
+                      return (
+                        <p className="text-[11px] text-[var(--text-secondary)] py-1" style={{ fontWeight: 400 }}>
+                          {t(locale, 'smartFilterEmpty')}
+                        </p>
+                      );
+                    }
+
+                    return (
+                      <div className="divide-y divide-[var(--border-hairline)] border border-[var(--border-hairline)] rounded-md bg-[var(--bg-canvas)] max-h-52 overflow-y-auto">
+                        {matched.map((item) => {
+                          const displayName =
+                            locale === 'en' ? item.nameEn || item.scientificName : item.nameKo;
+                          const badgeColor =
+                            item.safetyLevel === 'TOXIC'
+                              ? 'text-[var(--safe-toxic)]'
+                              : item.safetyLevel === 'CAUTION'
+                              ? 'text-[var(--safe-caution)]'
+                              : 'text-[var(--accent)]';
+                          const badgeLabel =
+                            item.safetyLevel === 'TOXIC'
+                              ? t(locale, 'filterChipToxic')
+                              : item.safetyLevel === 'CAUTION'
+                              ? t(locale, 'filterChipCaution')
+                              : t(locale, 'filterChipEdible');
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => handleSearch(item.queryTerm)}
+                              className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition"
+                            >
+                              <div className="min-w-0">
+                                <p className="text-xs text-[var(--text-primary)] truncate" style={{ fontWeight: 500 }}>
+                                  {displayName}
+                                </p>
+                                {item.scientificName && (
+                                  <p className="text-[11px] italic text-[var(--text-secondary)] truncate" style={{ fontWeight: 400 }}>
+                                    {item.scientificName}
+                                  </p>
+                                )}
+                              </div>
+                              <span className={`text-[11px] shrink-0 ${badgeColor}`} style={{ fontWeight: 500 }}>
+                                {badgeLabel}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
+              </div>
 
               {/* Recent Searches Local Chips (Max 8, Offline Ready) */}
               {recentSearches.length > 0 && (
