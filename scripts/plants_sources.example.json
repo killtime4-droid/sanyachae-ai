@@ -168,6 +168,15 @@
       "url": "https://www.data.go.kr",
       "path": "../raw/국립공원공단_국립공원 생물 학명 이명 기준정보_20211231.csv",
       "enrichOnly": true
+    },
+    {
+      "name": "Wikidata 분류군 한글·영문 이름",
+      "publisher": "Wikimedia Foundation (Wikidata)",
+      "license": "CC0 1.0",
+      "url": "https://www.wikidata.org",
+      "path": "../raw/wikidata_taxon_names.safe.csv",
+      "enrichOnly": true,
+      "_주의": "scripts/fetch_wikidata_names.py 로 받은 안전본. 영문명·한글 별칭만 덧붙이며 식용·독성 판정에는 쓰지 않음"
     }
   ]
 }
