@@ -103,6 +103,7 @@ def clean(value) -> str:
 # ---------------------------------------------------------------------------
 # 학명 정규화 — 저자명 제거 후 '속 종 [subsp./var./f. 아종]' 만 남김
 # ---------------------------------------------------------------------------
+AUTHOR_PARTICLES = {"ex", "et", "de", "van", "von", "der", "den", "in", "du", "la", "le", "da", "di", "del", "non", "nom", "sensu", "auct", "emend"}
 RANK_MARKERS = {"subsp.": "subsp.", "ssp.": "subsp.", "var.": "var.", "f.": "f.", "forma": "f.", "subsp": "subsp.", "var": "var."}
 
 
@@ -110,7 +111,7 @@ def canonical_scientific_name(raw: str) -> str:
     text = clean(raw)
     if not text:
         return ""
-    text = re.sub(r"[×x]\s+(?=[a-z])", "× ", text)  # 잡종 기호 유지
+    text = re.sub(r"(?<=\s)[×x]\s+(?=[a-z])", "× ", text)  # 잡종 기호 유지 (단독 x 만; Carex·Salix 의 x 는 제외)
     tokens = text.replace(",", " ").split()
     if not tokens or not re.match(r"^[A-Z×][a-zA-Z\-]+$", tokens[0]):
         return ""
@@ -129,6 +130,15 @@ def canonical_scientific_name(raw: str) -> str:
         if re.match(r"^[a-z][a-z\-]+$", tok):
             out.append(tok)
             i += 1
+            # 하이픈이 공백으로 깨진 종소명 복원: "Podostroma cornu damae" -> "cornu-damae"
+            if (
+                i < len(tokens)
+                and re.match(r"^[a-z]{3,}$", tokens[i])
+                and tokens[i] not in AUTHOR_PARTICLES
+                and tokens[i].lower() not in RANK_MARKERS
+            ):
+                out[-1] = f"{out[-1]}-{tokens[i]}"
+                i += 1
         break
     # 아종/변종/품종
     while i < len(tokens) - 1:
@@ -392,6 +402,11 @@ class Merger:
             aliases.add(a)
         for a in rec.get("extraAliases", []):
             aliases.add(a)
+        # 별칭으로 적힌 학명(동의어)은 이후 원본의 같은 학명 행이 이 종으로 병합되도록 등록
+        for a in split_aliases(rec.get("aliases", "")):
+            ak = sci_key(a)
+            if ak and ak != key:
+                self.synonym_to_key.setdefault(ak, key)
         if rec.get("herbName") and not entry.get("herbName"):
             entry["herbName"] = rec["herbName"][:80]
         if rec.get("province"):
@@ -403,7 +418,47 @@ class Merger:
             entry.setdefault("designations", set()).add(rec["designation"])
         entry.setdefault("sources", set()).add(source_idx)
 
+    def merge_risky_homonyms(self) -> None:
+        """같은 국명인데 학명 표기(이명·변종)가 달라 갈라진 항목을, 독성/주의 항목 하나로 합칩니다.
+        AI가 옛 학명(예: Nerium indicum)을 돌려줘도 독성 경고가 빠지지 않게 하는 보수적 병합입니다."""
+        groups: dict[str, list[str]] = {}
+        for key, e in self.entries.items():
+            name = re.sub(r"\s+", "", e.get("nameKo", ""))
+            if name:
+                groups.setdefault(name, []).append(key)
+        for keys in groups.values():
+            if len(keys) < 2:
+                continue
+            # 가장 위험한 등급 → 설정 파일에서 앞선 원본(큐레이션 CSV)이 들어간 항목 → 원본 수가 많은 항목 순
+            ranked = sorted(
+                keys,
+                key=lambda k: (
+                    -SAFETY_RANK.get(self.entries[k].get("safetyLevel"), 0),
+                    min(self.entries[k].get("sources") or {999}),
+                    -len(self.entries[k].get("sources", ())),
+                ),
+            )
+            primary_key = ranked[0]
+            primary = self.entries[primary_key]
+            if SAFETY_RANK.get(primary.get("safetyLevel"), 0) < SAFETY_RANK["CAUTION"]:
+                continue
+            for k in ranked[1:]:
+                other = self.entries.pop(k)
+                if other.get("scientificName") and other["scientificName"] != primary.get("scientificName"):
+                    primary.setdefault("aliases", set()).add(other["scientificName"])
+                primary.setdefault("aliases", set()).update(other.get("aliases", set()))
+                primary.setdefault("sources", set()).update(other.get("sources", set()))
+                primary.setdefault("designations", set()).update(other.get("designations", set()))
+                for prov, cnt in (other.get("provinces") or {}).items():
+                    primary.setdefault("provinces", {}).setdefault(prov, 0)
+                    primary["provinces"][prov] += cnt
+                for field in ("nameEn", "family", "familyKo", "summaryKo", "featuresKo", "seasonKo", "habitatKo", "lookalikeKo", "herbName"):
+                    if other.get(field) and not primary.get(field):
+                        primary[field] = other[field]
+                self.stats["homonymsMerged"] = self.stats.get("homonymsMerged", 0) + 1
+
     def finalize(self, keep_all: bool, max_entries: int | None) -> list[dict]:
+        self.merge_risky_homonyms()
         result = []
         for key, e in self.entries.items():
             if not keep_all and not e.get("nameKo") and not e.get("safetyLevel"):
@@ -536,6 +591,7 @@ def build(sources: list[dict], keep_all: bool, max_entries: int | None) -> dict:
         "edible": sum(1 for e in entries if e.get("safetyLevel") == "EDIBLE"),
         "unknownSafety": sum(1 for e in entries if not e.get("safetyLevel")),
         "synonymsMerged": merger.stats["synonyms"],
+        "riskyHomonymsMerged": merger.stats.get("homonymsMerged", 0),
     }
     digest = hashlib.sha1(json.dumps(entries, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:12]
     return {
