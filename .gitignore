@@ -25,3 +25,4 @@ scripts/raw/
 scripts/plants_sources.json
 __pycache__/
 *.pyc
+/raw/

@@ -977,8 +977,8 @@ function buildResultFromLocalSpecies(
   if (entry.source === 'plantsDb') {
     result.data_source_detail = 'public_plants_db';
     result.disclaimer = en
-      ? 'Offline public plant database entry (Korea Forest Service, National Arboretum, GBIF, WFO, etc.). Never consume wild plants or mushrooms without 100% expert verification.'
-      : '오프라인 공공 식물 DB(산림청·국립수목원·GBIF·WFO 등) 정보입니다. 야생 식물·버섯은 100% 확신 및 전문가 확인 없이 절대 섭취하지 마세요.';
+      ? 'Offline public plant database entry (Korea Forest Service, Korea National Arboretum, Korea National Park Service open data). Never consume wild plants or mushrooms without 100% expert verification.'
+      : '오프라인 공공 식물 DB(산림청·국립수목원·국립공원공단 등 공공데이터) 정보입니다. 야생 식물·버섯은 100% 확신 및 전문가 확인 없이 절대 섭취하지 마세요.';
   }
   return result;
 }

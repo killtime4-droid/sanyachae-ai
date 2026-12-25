@@ -4,6 +4,7 @@
 
 지원 원본
   - 공공데이터포털(data.go.kr): 국가표준식물목록, 약용식물·산나물 도감, 독성식물 정보 (CSV / XLSX)
+  - 국립공원공단 생물종 목록·학명 이명 기준정보·지정분류(보호·위해종), 산림청 약용식물 생태정보
   - 국가생물종지식정보시스템(nature.go.kr), 국가자연사연구정보시스템(naris.science.go.kr) 내려받기 파일
   - GBIF 내려받기(CSV / Darwin Core Archive 의 occurrence.txt·taxon.txt 등 탭 구분 파일)
   - World Flora Online(WFO) classification.csv (학명·동의어)
@@ -20,6 +21,7 @@
 
 안전 원칙
   - 원본에 식용/독성 정보가 명확히 있을 때만 EDIBLE / TOXIC 으로 표시합니다.
+  - 자유 서술(특징·효능)은 기본적으로 위험 신호만 읽습니다(riskOnly). 식용 판정은 하지 않습니다.
   - 정보가 없거나 애매하면 safetyLevel 을 비워 둡니다(앱에서는 '주의'로 보수적으로 표시).
   - 같은 종이 여러 원본에 있으면 가장 위험한 등급(TOXIC > CAUTION > EDIBLE)을 채택합니다.
 """
@@ -46,24 +48,29 @@ DEFAULT_OUTPUT = PROJECT_ROOT / "public" / "plants_db.json"
 # 컬럼 이름 별칭 (원본마다 헤더가 달라서 정규화 후 매칭)
 # ---------------------------------------------------------------------------
 COLUMN_ALIASES: dict[str, list[str]] = {
-    "nameKo": ["국명", "국가표준국명", "추천명", "한글명", "식물명", "국문명", "종명(국명)", "korean name", "namekr", "vernacularname_ko"],
+    "nameKo": ["국명", "국가표준국명", "추천명", "한글명", "식물명", "국문명", "종명(국명)", "korean name", "namekr", "vernacularname_ko",
+               "국명기준", "표준국명", "분포식물국명", "약용식물종명", "기준분류명"],
     "nameEn": ["영명", "영문명", "영어명", "english name", "nameen", "vernacularname", "vernacular name"],
-    "scientificName": ["학명", "국가표준학명", "scientificname", "scientific name", "acceptedscientificname", "species", "종학명"],
+    "scientificName": ["학명", "국가표준학명", "scientificname", "scientific name", "acceptedscientificname", "species", "종학명",
+                       "표준학명", "분포식물학명", "식물종학명", "기준학명"],
     "acceptedName": ["acceptedscientificname", "acceptednameusage", "정명", "정명학명", "accepted name"],
     "taxonomicStatus": ["taxonomicstatus", "taxonomic status", "학명상태", "명칭상태"],
     "family": ["과명", "과", "family", "과학명", "familyname"],
-    "familyKo": ["과국명", "과명(국명)", "과 국명"],
+    "familyKo": ["과국명", "과명(국명)", "과 국명", "식물과명"],
     "genus": ["속명", "속", "genus"],
-    "kingdom": ["계", "kingdom", "계명"],
-    "aliases": ["이명", "다른이름", "별칭", "향명", "synonym", "synonyms", "이명(국명)", "지방명"],
+    "kingdom": ["계", "kingdom", "계명", "분류명", "분류군명"],
+    "aliases": ["이명", "다른이름", "별칭", "향명", "synonym", "synonyms", "이명(국명)", "지방명", "원천국명"],
     "category": ["분류", "구분", "용도구분", "카테고리", "category", "자원구분", "식물구분"],
     "edibility": ["식용여부", "식용", "식용가능여부", "식용성", "edible", "edibility"],
     "toxicity": ["독성", "독성여부", "독성정보", "유독성", "독성성분", "toxicity", "toxic"],
     "usage": ["용도", "이용", "이용부위", "활용", "usage", "use"],
-    "summaryKo": ["효능", "약효", "효능효과", "설명", "개요", "특성", "summary", "description"],
-    "featuresKo": ["특징", "형태", "형태특징", "형태적특징", "식별특징", "구별점", "features", "morphology"],
+    "summaryKo": ["효능", "약효", "효능효과", "설명", "개요", "특성", "summary", "description", "약용식물효과설명"],
+    "herbName": ["약재명", "약용식물약재명"],
+    "designation": ["생물자원상세구분명", "법정지정구분", "지정구분"],
+    "province": ["시도명", "시도"],
+    "featuresKo": ["특징", "형태", "형태특징", "형태적특징", "식별특징", "구별점", "features", "morphology", "삭물생태설명", "식물생태설명"],
     "seasonKo": ["채취시기", "채취 시기", "개화기", "개화시기", "수확시기", "season", "flowering"],
-    "habitatKo": ["자생지", "서식지", "분포", "생육지", "분포지", "habitat", "distribution"],
+    "habitatKo": ["자생지", "서식지", "분포", "생육지", "분포지", "habitat", "distribution", "약용식물분포설명"],
     "lookalikeKo": ["유사독초", "유사종", "혼동종", "오인종", "lookalike", "look-alike"],
 }
 
@@ -87,7 +94,10 @@ def clean(value) -> str:
     text = str(value).replace("\u00a0", " ").strip()
     if text.lower() in {"nan", "none", "null", "-", "—", "n/a"}:
         return ""
-    return re.sub(r"\s+", " ", text)
+    # 원본에서 깨진 한자·기호가 'ㅁ' 으로 저장된 경우 정리: "30ㅁ40cm" -> "30~40cm", "동랑탕(東ㅁㅁ)" -> "동랑탕"
+    text = re.sub(r"(?<=\d)\s*ㅁ\s*(?=\d)", "~", text)
+    text = re.sub(r"\([^()]*ㅁ[^()]*\)", "", text)
+    return re.sub(r"\s+", " ", text).strip()
 
 
 # ---------------------------------------------------------------------------
@@ -237,6 +247,57 @@ def infer_safety(edibility: str, toxicity: str, usage: str, category: str, defau
     return default
 
 
+# 자유 서술(특징·효능 설명)에서 읽는 안전 신호
+#  - 해독/종독/소독/매독 같은 약효 용어는 '독성' 표현이 아니므로 잡지 않음
+FREE_TOXIC = re.compile(r"(맹독|독성이\s*(매우\s*)?(강|있|높)|독성\s*성분|유독(하|성|식물)|독버섯|독초이|중독\s*(현상|증상|사고)|먹으면\s*(안|위험))")
+FREE_NOT_EDIBLE = re.compile(r"(식용할\s*수\s*없|식용하지\s*(않|못|말)|식용\s*(불가|금지)|먹을\s*수\s*없)")
+FREE_EDIBLE_CAUTION = re.compile(r"(식용할\s*수는\s*있으나|식용\s*가능하나|식용하나\s*주의|생식하면|날것으로\s*먹으면)")
+FREE_EDIBLE = re.compile(r"(식용할\s*수\s*있|식용버섯(이|으로)|식용(한다|된다|으로\s*이용)|나물로\s*(먹|이용|식용))")
+
+
+def infer_free_text_safety(text: str, mode: str) -> str | None:
+    """mode='full': 식용·독성 모두 판정 / mode='riskOnly': 위험 신호(TOXIC·CAUTION)만 판정."""
+    if not text:
+        return None
+    if FREE_TOXIC.search(text):
+        return "TOXIC"
+    if FREE_NOT_EDIBLE.search(text):
+        return "CAUTION"
+    if FREE_EDIBLE_CAUTION.search(text):
+        return "CAUTION"
+    if mode == "full" and FREE_EDIBLE.search(text):
+        return "EDIBLE"
+    return None
+
+
+def split_korean_name(name: str) -> tuple[str, list[str]]:
+    """'산마늘(명이나물)' -> ('산마늘', ['명이나물']), '(메꽃버섯붙이)(메꽃버섯부치)' -> ('메꽃버섯붙이', ['메꽃버섯부치'])"""
+    name = clean(name)
+    if "(" not in name:
+        return name, []
+    inner = [x.strip() for x in re.findall(r"\(([^)]*)\)", name) if x.strip()]
+    outer = re.sub(r"\([^)]*\)", "", name).strip()
+    if outer:
+        return outer, inner
+    return (inner[0], inner[1:]) if inner else ("", [])
+
+
+PROVINCE_SHORT = [
+    ("서울", "서울"), ("부산", "부산"), ("대구", "대구"), ("인천", "인천"), ("광주", "광주"), ("대전", "대전"),
+    ("울산", "울산"), ("세종", "세종"), ("경기", "경기"), ("강원", "강원"), ("충청북", "충북"), ("충북", "충북"),
+    ("충청남", "충남"), ("충남", "충남"), ("전라북", "전북"), ("전북", "전북"), ("전라남", "전남"), ("전남", "전남"),
+    ("경상북", "경북"), ("경북", "경북"), ("경상남", "경남"), ("경남", "경남"), ("제주", "제주"),
+    ("함경", "북한"), ("평안", "북한"), ("황해", "북한"), ("양강", "북한"), ("자강", "북한"),
+]
+
+
+def short_province(text: str) -> str:
+    for key, short in PROVINCE_SHORT:
+        if key in text:
+            return short
+    return ""
+
+
 def infer_category(category: str, kingdom: str, safety: str | None, default: str | None) -> str:
     text = f"{category} {kingdom}".lower()
     is_fungus = any(k in text for k in ("버섯", "균류", "fungi", "fungus", "mushroom"))
@@ -260,6 +321,14 @@ def split_aliases(text: str) -> list[str]:
     return [p.strip() for p in parts if 1 <= len(p.strip()) <= 60]
 
 
+def format_provinces(provinces: dict | None) -> str:
+    if not provinces:
+        return ""
+    ordered = [p for p, _ in sorted(provinces.items(), key=lambda kv: -kv[1])]
+    head = ordered[:7]
+    return ", ".join(head) + (" 등" if len(ordered) > len(head) else "")
+
+
 # ---------------------------------------------------------------------------
 # 병합
 # ---------------------------------------------------------------------------
@@ -277,7 +346,7 @@ class Merger:
             return "ko:" + re.sub(r"\s+", "", name_ko)
         return None
 
-    def add(self, rec: dict, source_idx: int) -> None:
+    def add(self, rec: dict, source_idx: int, enrich_only: bool = False) -> None:
         self.stats["rows"] += 1
         sci = canonical_scientific_name(rec.get("scientificName", ""))
         accepted = canonical_scientific_name(rec.get("acceptedName", ""))
@@ -298,6 +367,8 @@ class Merger:
         if not key:
             self.stats["skipped"] += 1
             return
+        if enrich_only and key not in self.entries:
+            return  # 보조 원본(보호종 지정·이명 목록)은 이미 있는 종에만 정보를 덧붙임
 
         entry = self.entries.setdefault(key, {})
         if sci:
@@ -319,6 +390,17 @@ class Merger:
         aliases = entry.setdefault("aliases", set())
         for a in split_aliases(rec.get("aliases", "")):
             aliases.add(a)
+        for a in rec.get("extraAliases", []):
+            aliases.add(a)
+        if rec.get("herbName") and not entry.get("herbName"):
+            entry["herbName"] = rec["herbName"][:80]
+        if rec.get("province"):
+            province = short_province(rec["province"])
+            if province:
+                entry.setdefault("provinces", {}).setdefault(province, 0)
+                entry["provinces"][province] += 1
+        if rec.get("designation"):
+            entry.setdefault("designations", set()).add(rec["designation"])
         entry.setdefault("sources", set()).add(source_idx)
 
     def finalize(self, keep_all: bool, max_entries: int | None) -> list[dict]:
@@ -336,13 +418,16 @@ class Merger:
                 "nameKo": name_ko,
                 "nameEn": e.get("nameEn", ""),
                 "scientificName": e.get("scientificName", ""),
-                "family": e.get("family", "") or e.get("familyKo", ""),
+                "family": e.get("familyKo", "") or e.get("family", ""),
                 "category": category,
                 "safetyLevel": e.get("safetyLevel"),
                 "summaryKo": e.get("summaryKo", ""),
                 "featuresKo": e.get("featuresKo", ""),
                 "seasonKo": e.get("seasonKo", ""),
                 "habitatKo": e.get("habitatKo", ""),
+                "distributionKo": format_provinces(e.get("provinces")),
+                "herbNameKo": e.get("herbName", ""),
+                "designationKo": " · ".join(sorted(e.get("designations", set()))),
                 "lookalikeKo": e.get("lookalikeKo", ""),
                 "aliases": aliases[:20],
                 "sources": sorted(e.get("sources", set())),
@@ -389,25 +474,50 @@ def build(sources: list[dict], keep_all: bool, max_entries: int | None) -> dict:
         if default_safety and default_safety not in VALID_SAFETY:
             sys.exit(f"{path.name}: defaultSafety 는 EDIBLE / CAUTION / TOXIC 중 하나여야 합니다.")
         overrides = {norm_header(k): v for k, v in (src.get("columns") or {}).items()}
+        ignored = {norm_header(k) for k in (src.get("ignoreColumns") or [])}
+        include_if = {norm_header(k): set(v) for k, v in (src.get("includeIf") or {}).items()}
+        free_text = src.get("freeTextSafety") or {}
+        free_cols = {norm_header(c) for c in free_text.get("columns", [])}
+        free_mode = free_text.get("mode", "riskOnly")
+        enrich_only = bool(src.get("enrichOnly"))
         count = 0
         for raw in iter_rows(path):
+            if include_if and not all(clean(v) in include_if[norm_header(k)] for k, v in raw.items() if norm_header(k) in include_if):
+                continue
+            if include_if and not any(norm_header(k) in include_if for k in raw):
+                continue
             rec: dict = {}
+            free_parts: list[str] = []
             for header, value in raw.items():
-                field = overrides.get(norm_header(header)) or resolve_field(header)
+                h = norm_header(header)
                 value = clean(value)
+                if h in free_cols and value:
+                    free_parts.append(value)
+                if h in ignored:
+                    continue
+                field = overrides.get(h) or resolve_field(header)
                 if field and value and not rec.get(field):
                     rec[field] = value
+            if rec.get("nameKo"):
+                rec["nameKo"], rec["extraAliases"] = split_korean_name(rec["nameKo"])
             if not rec.get("scientificName") and not rec.get("nameKo"):
                 continue
             rec["safetyLevel"] = infer_safety(
                 rec.get("edibility", ""), rec.get("toxicity", ""), rec.get("usage", ""), rec.get("category", ""), default_safety
             )
+            free_safety = infer_free_text_safety(" ".join(free_parts), free_mode)
+            if SAFETY_RANK.get(free_safety, 0) > SAFETY_RANK.get(rec["safetyLevel"], 0) or (
+                free_safety and rec["safetyLevel"] is None
+            ):
+                rec["safetyLevel"] = free_safety
             rec["category"] = infer_category(rec.get("category", ""), rec.get("kingdom", ""), rec["safetyLevel"], src.get("defaultCategory"))
             if not rec.get("summaryKo") and rec.get("usage"):
                 rec["summaryKo"] = rec["usage"]
             if rec.get("toxicity") and rec["safetyLevel"] == "TOXIC":
                 rec["summaryKo"] = (rec.get("summaryKo", "") + " / 독성: " + rec["toxicity"]).strip(" /")
-            merger.add(rec, idx)
+            if rec.get("herbName") and rec.get("summaryKo"):
+                rec["summaryKo"] = f"약재명 {rec['herbName']}. 효능: {rec['summaryKo']}"
+            merger.add(rec, idx, enrich_only)
             count += 1
         meta_sources.append({
             "name": src.get("name") or path.stem,

@@ -27,6 +27,12 @@ export interface PlantsDbEntry {
   featuresKo?: string;
   seasonKo?: string;
   habitatKo?: string;
+  /** Aggregated Korean provinces from distribution surveys, e.g. "강원, 경북, 제주 등" */
+  distributionKo?: string;
+  /** Traditional herbal medicine name (약재명) */
+  herbNameKo?: string;
+  /** Statutory designation, e.g. "멸종위기 야생생물 Ⅱ급", "생태계 교란식물" */
+  designationKo?: string;
   lookalikeKo?: string;
   aliases?: string[];
   sources?: number[];
@@ -139,6 +145,15 @@ function buildIndexes(db: PlantsDbFile): void {
   sciIndex = new Map();
   containList = [];
   matchCache.clear();
+
+  // Pass 1: primary names (Korean / English / scientific) always win over aliases,
+  // so an alias such as "한대리곰취" on 곰취 never shadows the species named 한대리곰취.
+  for (const entry of db.entries) {
+    for (const name of [entry.nameKo, entry.nameEn]) {
+      const key = name ? compactText(name) : '';
+      if (key && !exactIndex.has(key)) exactIndex.set(key, entry);
+    }
+  }
 
   for (const entry of db.entries) {
     if (entry.scientificName) {
@@ -411,15 +426,38 @@ export function toLocalSpeciesEntry(entry: PlantsDbEntry): LocalSpeciesEntry {
   const src = sourceLabel(entry);
   const familyKo = entry.family ? `${entry.family} ` : '';
 
+  const designation = (entry.designationKo || '').trim();
+  const isProtected = /멸종위기|천연기념물|보호/.test(designation);
+  const designationNoteKo = designation
+    ? isProtected
+      ? `법정 보호종(${designation})으로 채취·훼손이 금지됩니다. `
+      : `법정 지정: ${designation}. `
+    : '';
+  const designationNoteEn = designation
+    ? isProtected
+      ? `Legally protected species (${designation}): collecting or damaging it is prohibited. `
+      : `Statutory designation: ${designation}. `
+    : '';
+  const herbNoteKo =
+    entry.herbNameKo && !(entry.summaryKo || '').includes(entry.herbNameKo) ? `약재명 ${entry.herbNameKo}. ` : '';
+
+  const toxicNoteKo =
+    safety === 'TOXIC' ? '원본 자료에 독성 경고가 있는 종입니다. 약용 정보가 있어도 절대 임의로 섭취하지 마세요. ' : '';
+
   const baseSummaryKo =
-    (entry.summaryKo || '').trim() ||
-    `${familyKo}${isFungus ? '균류' : '식물'}입니다. 공공 식물 데이터의 기본 정보만 수록되어 있습니다.`;
+    toxicNoteKo +
+    designationNoteKo +
+    herbNoteKo +
+    ((entry.summaryKo || '').trim() ||
+      `${familyKo}${isFungus ? '균류' : '식물'}입니다. 공공 식물 데이터의 기본 정보만 수록되어 있습니다.`);
   const unknownNoteKo = safetyKnown
     ? ''
     : ' 원본 자료에 식용·독성 여부가 없어 보수적으로 \'주의\' 등급으로 표시합니다.';
   const sourceNoteKo = src ? ` (출처: ${src})` : '';
 
-  const baseSummaryEn = `${entry.family ? `${entry.family} ` : ''}${
+  const toxicNoteEn =
+    safety === 'TOXIC' ? 'The source data carries a toxicity warning for this species. Never consume it, even if medicinal uses are listed. ' : '';
+  const baseSummaryEn = `${toxicNoteEn}${designationNoteEn}${entry.family ? `${entry.family} ` : ''}${
     isFungus ? 'fungus' : 'plant'
   } from the offline public plant database${src ? ` (source: ${src})` : ''}.`;
   const unknownNoteEn = safetyKnown
@@ -443,7 +481,10 @@ export function toLocalSpeciesEntry(entry: PlantsDbEntry): LocalSpeciesEntry {
     wikiQueryKo: entry.nameKo || sci,
     wikiQueryEn: sci ? sci.replace(/\s+/g, '_') : entry.nameEn || '',
     seasonKo: entry.seasonKo,
-    habitatKo: entry.habitatKo,
+    habitatKo:
+      [entry.habitatKo, entry.distributionKo ? `국내 분포: ${entry.distributionKo}` : '']
+        .filter(Boolean)
+        .join(' / ') || undefined,
     aliases: entry.aliases,
     source: 'plantsDb',
     safetyVerified: safetyKnown,

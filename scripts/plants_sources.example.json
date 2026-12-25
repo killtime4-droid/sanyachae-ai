@@ -1,44 +1,118 @@
 {
-  "_설명": "이 파일을 plants_sources.json 으로 복사한 뒤 path 를 실제 내려받은 파일 경로로 바꾸세요. 원본 파일은 scripts/raw/ 에 두면 git 에 올라가지 않습니다.",
+  "_설명": "이 파일을 plants_sources.json 으로 복사해 사용하세요. 원본 파일은 프로젝트 루트의 raw/ 폴더에 두면 git 에 올라가지 않습니다. 앞쪽 원본이 종을 만들고, enrichOnly 원본은 이미 있는 종에 정보만 덧붙입니다. freeTextSafety.mode: riskOnly=자유 서술에서 독성(위험 상향)만 판정, full=식용도 판정(정렬이 검증된 원본에만 사용). includeIf: 특정 컬럼 값의 행만 사용, ignoreColumns: 신뢰할 수 없는 컬럼 제외.",
   "sources": [
     {
-      "name": "국가표준식물목록",
-      "publisher": "산림청 국립수목원 (공공데이터포털 data.go.kr)",
-      "license": "공공누리 제1유형 (출처표시)",
+      "name": "국립수목원 한반도 관속식물 분포정보",
+      "publisher": "산림청 국립수목원",
+      "license": "공공데이터포털 (이용허락범위 제한 없음)",
+      "url": "https://www.data.go.kr/data/15165394/fileData.do",
+      "path": "../raw/산림청 국립수목원_한반도 관속식물 분포정보_20260915.csv"
+    },
+    {
+      "name": "국립수목원 식물분포지역정보",
+      "publisher": "산림청 국립수목원",
+      "license": "공공데이터포털",
       "url": "https://www.data.go.kr",
-      "path": "raw/국가표준식물목록.csv"
+      "path": "../raw/산림청 국립수목원_식물분포지역정보서비스_20240528.csv"
     },
     {
-      "name": "독성식물 정보",
-      "publisher": "농촌진흥청 (공공데이터포털 data.go.kr)",
-      "license": "공공누리 제1유형 (출처표시)",
+      "name": "국립수목원 DMZ 자생식물 종목록",
+      "publisher": "산림청 국립수목원",
+      "license": "공공데이터포털 (이용허락범위 제한 없음)",
+      "url": "https://www.data.go.kr/data/15165386/fileData.do",
+      "path": "../raw/산림청 국립수목원_DMZ 자생식물 종목록_20260915.csv"
+    },
+    {
+      "name": "산림청 약용식물 생태정보",
+      "publisher": "산림청",
+      "license": "공공데이터포털",
       "url": "https://www.data.go.kr",
-      "path": "raw/독성식물.xlsx",
-      "defaultSafety": "TOXIC",
-      "defaultCategory": "독초"
+      "path": "../raw/산림청_약용식물 생태정보_20240826.csv",
+      "defaultCategory": "약초",
+      "freeTextSafety": {
+        "mode": "riskOnly",
+        "columns": [
+          "약용식물효과설명",
+          "약용식물복용방법설명",
+          "이용방법설명",
+          "삭물생태설명"
+        ]
+      }
     },
     {
-      "name": "산나물 도감",
-      "publisher": "국립수목원 / 국립생물자원관",
-      "license": "공공누리 제1유형 (출처표시)",
-      "url": "https://www.nature.go.kr",
-      "path": "raw/산나물.csv",
-      "defaultCategory": "산나물",
-      "columns": { "먹는부위": "usage" }
+      "name": "국립공원공단 생물종 목록 (식물 국명·학명)",
+      "publisher": "국립공원공단",
+      "license": "공공데이터포털",
+      "url": "https://www.data.go.kr",
+      "path": "../raw/국립공원공단_국립공원 생물종 목록 DB_20131231.csv",
+      "includeIf": {
+        "분류명": [
+          "식물상"
+        ]
+      },
+      "ignoreColumns": [
+        "특징"
+      ],
+      "_주의": "원본 '특징' 컬럼이 종과 어긋난 행이 많아 식물은 국명·학명만 사용"
     },
     {
-      "name": "World Flora Online (동의어)",
-      "publisher": "World Flora Online Consortium",
-      "license": "CC BY 4.0",
-      "url": "https://www.worldfloraonline.org",
-      "path": "raw/wfo_classification.csv"
+      "name": "국립공원공단 생물종 목록 (균류)",
+      "publisher": "국립공원공단",
+      "license": "공공데이터포털",
+      "url": "https://www.data.go.kr",
+      "path": "../raw/국립공원공단_국립공원 생물종 목록 DB_20131231.csv",
+      "includeIf": {
+        "분류명": [
+          "고등균류"
+        ]
+      },
+      "freeTextSafety": {
+        "mode": "riskOnly",
+        "columns": [
+          "특징"
+        ]
+      },
+      "ignoreColumns": [
+        "특징"
+      ],
+      "_주의": "'특징'은 표시하지 않고 독성 신호(위험 상향)만 사용, 식용 판정에는 쓰지 않음"
     },
     {
-      "name": "GBIF 대한민국 식물·균류",
-      "publisher": "GBIF.org",
-      "license": "CC BY 4.0 / CC0 (데이터셋별 확인)",
-      "url": "https://www.gbif.org",
-      "path": "raw/gbif_korea.zip"
+      "name": "삼선산수목원 자생식물 목록",
+      "publisher": "당진도시공사",
+      "license": "공공데이터포털",
+      "url": "https://www.data.go.kr",
+      "path": "../raw/당진도시공사_삼선산수목원 보유 자생식물 전산목록 분석 결과 목록_20260528.csv"
+    },
+    {
+      "name": "신안군 자생식물정보",
+      "publisher": "신안군",
+      "license": "공공데이터포털",
+      "url": "https://www.data.go.kr",
+      "path": "../raw/전남광주통합특별시 신안군_자생식물정보_20251201.csv"
+    },
+    {
+      "name": "국립공원공단 생물자원 지정분류 (보호·위해종)",
+      "publisher": "국립공원공단",
+      "license": "공공데이터포털",
+      "url": "https://www.data.go.kr",
+      "path": "../raw/국립공원공단_생물자원 지정분류 기준과 학명 목록_20261012.csv",
+      "enrichOnly": true,
+      "includeIf": {
+        "분류군명": [
+          "육상식물",
+          "관속식물류",
+          "고등균류"
+        ]
+      }
+    },
+    {
+      "name": "국립공원공단 학명·이명 기준정보",
+      "publisher": "국립공원공단",
+      "license": "공공데이터포털",
+      "url": "https://www.data.go.kr",
+      "path": "../raw/국립공원공단_국립공원 생물 학명 이명 기준정보_20211231.csv",
+      "enrichOnly": true
     }
   ]
 }
