@@ -15,7 +15,18 @@
 
 import { findOfflinePlantExactMatch, findOfflinePlantMatch } from './offlinePlantsDb.ts';
 
-export type SpeciesCategory = '산나물' | '약초' | '버섯' | '독초' | '독버섯' | '식물';
+export type SpeciesCategory =
+  | '산나물'
+  | '약초'
+  | '버섯'
+  | '독초'
+  | '독버섯'
+  | '식물'
+  | '꽃'
+  | '나무'
+  | '열매나무'
+  | '덩굴식물'
+  | '풀';
 export type SpeciesSafetyLevel = 'EDIBLE' | 'CAUTION' | 'TOXIC';
 
 export interface LocalSpeciesEntry {

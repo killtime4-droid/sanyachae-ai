@@ -8,7 +8,53 @@
       "url": "",
       "path": "data/toxic_species_ko.csv",
       "defaultSafety": "TOXIC",
-      "_주의": "가장 앞에 두어 구별점·혼동종·독성 설명이 다른 원본보다 우선 적용되게 함"
+      "_주의": "가장 앞에 두어 구별점·혼동종·독성 설명이 다른 원본보다 우선 적용되게 함",
+      "curated": true
+    },
+    {
+      "name": "산야채 AI 산나물 목록",
+      "publisher": "산야채 AI 편집 (공개 문헌 기반, 전문가 검증 권장)",
+      "license": "프로젝트 자체 편집",
+      "url": "",
+      "path": "data/forest_greens_ko.csv",
+      "_주의": "식용여부 칸이 '식용'일 때만 식용, '주의 —'는 주의 등급, 빈칸은 미확인(먹지 말 것)으로 표시",
+      "curated": true
+    },
+    {
+      "name": "산야채 AI 열매·견과·나물 나무 목록",
+      "publisher": "산야채 AI 편집 (공개 문헌 기반, 전문가 검증 권장)",
+      "license": "프로젝트 자체 편집",
+      "url": "",
+      "path": "data/forest_trees_fruit_ko.csv",
+      "_주의": "식용여부 칸이 '식용'일 때만 식용, '주의 —'는 주의 등급, 빈칸은 미확인(먹지 말 것)으로 표시",
+      "curated": true
+    },
+    {
+      "name": "산야채 AI 들꽃 목록",
+      "publisher": "산야채 AI 편집 (공개 문헌 기반, 전문가 검증 권장)",
+      "license": "프로젝트 자체 편집",
+      "url": "",
+      "path": "data/forest_flowers_ko.csv",
+      "_주의": "식용여부 칸이 '식용'일 때만 식용, '주의 —'는 주의 등급, 빈칸은 미확인(먹지 말 것)으로 표시",
+      "curated": true
+    },
+    {
+      "name": "산야채 AI 덩굴식물·풀 목록",
+      "publisher": "산야채 AI 편집 (공개 문헌 기반, 전문가 검증 권장)",
+      "license": "프로젝트 자체 편집",
+      "url": "",
+      "path": "data/forest_vines_grasses_ko.csv",
+      "_주의": "식용여부 칸이 '식용'일 때만 식용, '주의 —'는 주의 등급, 빈칸은 미확인(먹지 말 것)으로 표시",
+      "curated": true
+    },
+    {
+      "name": "산야채 AI 나무 목록",
+      "publisher": "산야채 AI 편집 (공개 문헌 기반, 전문가 검증 권장)",
+      "license": "프로젝트 자체 편집",
+      "url": "",
+      "path": "data/forest_trees_ko.csv",
+      "_주의": "식용여부 칸이 '식용'일 때만 식용, '주의 —'는 주의 등급, 빈칸은 미확인(먹지 말 것)으로 표시",
+      "curated": true
     },
     {
       "name": "국립수목원 한반도 관속식물 분포정보",

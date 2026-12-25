@@ -76,7 +76,9 @@ COLUMN_ALIASES: dict[str, list[str]] = {
 
 SAFETY_RANK = {None: 0, "EDIBLE": 1, "CAUTION": 2, "TOXIC": 3}
 VALID_SAFETY = {"EDIBLE", "CAUTION", "TOXIC"}
-VALID_CATEGORIES = {"산나물", "약초", "버섯", "독초", "독버섯", "식물"}
+VALID_CATEGORIES = {"산나물", "약초", "버섯", "독초", "독버섯", "식물", "꽃", "나무", "열매나무", "덩굴식물", "풀"}
+# 분류 컬럼에 그대로 쓸 수 있는 산림 식물 분류 (들꽃·나무 등은 식용 판정과 무관한 순수 분류)
+PLAIN_CATEGORIES = {"꽃": "꽃", "들꽃": "꽃", "야생화": "꽃", "나무": "나무", "수목": "나무", "열매나무": "열매나무", "과실수": "열매나무", "견과나무": "열매나무", "덩굴식물": "덩굴식물", "덩굴": "덩굴식물", "풀": "풀", "초본": "풀"}
 
 NEGATIVE_TOXIC = re.compile(r"(무독|독성\s*(없|무)|비독성|non[- ]?toxic|not\s+toxic)", re.I)
 NEGATIVE_EDIBLE = re.compile(r"(식용\s*(불가|금지|안|x|못)|먹으면\s*안|inedible|not\s+edible)", re.I)
@@ -315,6 +317,9 @@ def infer_category(category: str, kingdom: str, safety: str | None, default: str
         return "독버섯" if safety == "TOXIC" else "버섯"
     if safety == "TOXIC" or "독초" in text:
         return "독초"
+    plain = PLAIN_CATEGORIES.get((category or "").strip())
+    if plain:
+        return plain
     if "산나물" in text or "나물" in text:
         return "산나물"
     if "약용" in text or "약초" in text or "한약" in text:
@@ -347,6 +352,8 @@ class Merger:
         self.entries: dict[str, dict] = {}
         self.synonym_to_key: dict[str, str] = {}
         self.stats = {"rows": 0, "skipped": 0, "synonyms": 0}
+        # 국명 기준으로 직접 편집한 목록(curated) 원본 번호 — 같은 국명의 이명 항목을 이 종으로 합침
+        self.curated_sources: set[int] = set()
 
     def key_for(self, sci: str, name_ko: str) -> str | None:
         sk = sci_key(sci)
@@ -440,7 +447,9 @@ class Merger:
             )
             primary_key = ranked[0]
             primary = self.entries[primary_key]
-            if SAFETY_RANK.get(primary.get("safetyLevel"), 0) < SAFETY_RANK["CAUTION"]:
+            is_risky = SAFETY_RANK.get(primary.get("safetyLevel"), 0) >= SAFETY_RANK["CAUTION"]
+            is_curated = bool(primary.get("sources", set()) & self.curated_sources)
+            if not (is_risky or is_curated):
                 continue
             for k in ranked[1:]:
                 other = self.entries.pop(k)
@@ -535,6 +544,8 @@ def build(sources: list[dict], keep_all: bool, max_entries: int | None) -> dict:
         free_cols = {norm_header(c) for c in free_text.get("columns", [])}
         free_mode = free_text.get("mode", "riskOnly")
         enrich_only = bool(src.get("enrichOnly"))
+        if src.get("curated"):
+            merger.curated_sources.add(idx)
         count = 0
         for raw in iter_rows(path):
             if include_if and not all(clean(v) in include_if[norm_header(k)] for k, v in raw.items() if norm_header(k) in include_if):

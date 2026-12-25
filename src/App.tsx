@@ -881,6 +881,11 @@ function buildResultFromLocalSpecies(
     '독초': en ? 'Toxic Plant' : '독초',
     '독버섯': en ? 'Toxic Mushroom' : '독버섯',
     '식물': en ? 'Plant' : '식물',
+    '꽃': en ? 'Wildflower' : '들꽃',
+    '나무': en ? 'Tree' : '나무',
+    '열매나무': en ? 'Fruit & Nut Tree' : '열매·견과 나무',
+    '덩굴식물': en ? 'Vine' : '덩굴식물',
+    '풀': en ? 'Herbaceous Plant' : '풀',
   };
   const lookalike = en
     ? (entry.lookalikeEn || '').trim() || 'Check regional look-alikes carefully.'
