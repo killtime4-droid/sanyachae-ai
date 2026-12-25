@@ -4,7 +4,7 @@
  * - AI API requests (/api/*, Gemini endpoints) & non-GET requests: Strictly Network-Only
  */
 
-const CACHE_NAME = 'sanyachae-static-v13-cap-2';
+const CACHE_NAME = 'sanyachae-static-v14-plantsdb-1';
 const APP_SHELL_URLS = ['./', './index.html', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -56,7 +56,24 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Cache-First for static assets (JS/CSS/icons/manifest)
+  // 3. Offline plants DB: Network-First so regenerated plants_db.json reaches users,
+  //    falling back to the cached copy in mountain dead zones (app also keeps it in IndexedDB).
+  if (url.pathname.endsWith('/plants_db.json')) {
+    event.respondWith(
+      fetch(request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+            const cloned = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, cloned));
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match(request).then((cached) => cached || Response.error()))
+    );
+    return;
+  }
+
+  // 4. Cache-First for static assets (JS/CSS/icons/manifest)
   if (isStaticAppAsset(url)) {
     event.respondWith(
       caches.match(request).then((cached) => {
@@ -75,7 +92,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 4. Navigation requests: Network-First so new GitHub Pages deploys apply immediately,
+  // 5. Navigation requests: Network-First so new GitHub Pages deploys apply immediately,
   //    falling back to cached './index.html' when offline in mountain dead zones.
   if (request.mode === 'navigate') {
     event.respondWith(

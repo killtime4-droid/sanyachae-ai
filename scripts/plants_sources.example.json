@@ -1,0 +1,44 @@
+{
+  "_설명": "이 파일을 plants_sources.json 으로 복사한 뒤 path 를 실제 내려받은 파일 경로로 바꾸세요. 원본 파일은 scripts/raw/ 에 두면 git 에 올라가지 않습니다.",
+  "sources": [
+    {
+      "name": "국가표준식물목록",
+      "publisher": "산림청 국립수목원 (공공데이터포털 data.go.kr)",
+      "license": "공공누리 제1유형 (출처표시)",
+      "url": "https://www.data.go.kr",
+      "path": "raw/국가표준식물목록.csv"
+    },
+    {
+      "name": "독성식물 정보",
+      "publisher": "농촌진흥청 (공공데이터포털 data.go.kr)",
+      "license": "공공누리 제1유형 (출처표시)",
+      "url": "https://www.data.go.kr",
+      "path": "raw/독성식물.xlsx",
+      "defaultSafety": "TOXIC",
+      "defaultCategory": "독초"
+    },
+    {
+      "name": "산나물 도감",
+      "publisher": "국립수목원 / 국립생물자원관",
+      "license": "공공누리 제1유형 (출처표시)",
+      "url": "https://www.nature.go.kr",
+      "path": "raw/산나물.csv",
+      "defaultCategory": "산나물",
+      "columns": { "먹는부위": "usage" }
+    },
+    {
+      "name": "World Flora Online (동의어)",
+      "publisher": "World Flora Online Consortium",
+      "license": "CC BY 4.0",
+      "url": "https://www.worldfloraonline.org",
+      "path": "raw/wfo_classification.csv"
+    },
+    {
+      "name": "GBIF 대한민국 식물·균류",
+      "publisher": "GBIF.org",
+      "license": "CC BY 4.0 / CC0 (데이터셋별 확인)",
+      "url": "https://www.gbif.org",
+      "path": "raw/gbif_korea.zip"
+    }
+  ]
+}

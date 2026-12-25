@@ -196,6 +196,7 @@ const KO_DICT = {
 
   // 3-Stage Hybrid DB & Public Wiki
   sourceLocalDb: '검증됨 (로컬 DB)',
+  sourcePlantsDb: '공공 식물 DB (오프라인)',
   sourcePublicWiki: '참고 (공개 백과)',
   sourceAiScan: 'AI 추정 (Gemini)',
   checkLookalikesGuideBtn: '독초 대조표에서 구별법 확인',
@@ -208,6 +209,7 @@ const KO_DICT = {
   deepAiAnalyzeBtn: 'AI 정밀 분석',
   deepAiAnalyzeTitle: 'Gemini AI로 더 상세한 효능·손질법·독성 분석을 요청합니다',
   toastLocalDbHit: '내장 로컬 DB에서 즉시 불러왔습니다. (API 호출 없음)',
+  toastPlantsDbHit: '오프라인 공공 식물 DB에서 불러왔습니다. 식용 여부는 반드시 교차 확인하세요.',
   toastPublicWikiHit: '무료 공개 백과(Wikipedia)에서 정보를 불러왔습니다.',
   toastPublicWikiCached: '저장된 공개 백과 캐시에서 즉시 불러왔습니다.',
   hybridSearchingWiki: '공개 백과(Wikipedia)에서 검색 중...',
@@ -591,6 +593,7 @@ const EN_DICT: Record<I18nKey, string> = {
 
   // 3-Stage Hybrid DB & Public Wiki
   sourceLocalDb: 'Verified (Local DB)',
+  sourcePlantsDb: 'Public Plant DB (Offline)',
   sourcePublicWiki: 'Reference (Public Wiki)',
   sourceAiScan: 'AI Estimate (Gemini)',
   checkLookalikesGuideBtn: 'Check Look-alikes Guide',
@@ -603,6 +606,7 @@ const EN_DICT: Record<I18nKey, string> = {
   deepAiAnalyzeBtn: 'Deep AI Analysis',
   deepAiAnalyzeTitle: 'Run Gemini AI for deeper safety, prep, and look-alike analysis',
   toastLocalDbHit: 'Loaded instantly from Local DB (no API call).',
+  toastPlantsDbHit: 'Loaded from the offline public plant DB. Always cross-check edibility.',
   toastPublicWikiHit: 'Loaded from free Public Wiki (Wikipedia).',
   toastPublicWikiCached: 'Loaded instantly from cached Public Wiki.',
   hybridSearchingWiki: 'Searching Public Wiki (Wikipedia)...',

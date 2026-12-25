@@ -107,6 +107,7 @@ import {
   findLocalToxicCrossMatch,
   type LocalSpeciesEntry,
 } from './data/speciesDb.ts';
+import { findOfflinePlantMatch, getOfflinePlantEntries } from './data/offlinePlantsDb.ts';
 import {
   getUserSpeciesDb,
   saveToUserSpeciesDb,
@@ -856,6 +857,8 @@ interface WildEdibleResult {
   disclaimer: string;
   related_candidates: string[];
   data_source?: 'local_db' | 'public_wiki' | 'ai_scan';
+  /** Set when a local_db result came from the offline public plants DB (plants_db.json). */
+  data_source_detail?: 'public_plants_db';
   image_url?: string | null;
   image_credit?: string | null;
   wiki_query?: string | null;
@@ -877,6 +880,7 @@ function buildResultFromLocalSpecies(
     '버섯': en ? 'Mushroom' : '버섯',
     '독초': en ? 'Toxic Plant' : '독초',
     '독버섯': en ? 'Toxic Mushroom' : '독버섯',
+    '식물': en ? 'Plant' : '식물',
   };
   const lookalike = en
     ? (entry.lookalikeEn || '').trim() || 'Check regional look-alikes carefully.'
@@ -890,7 +894,7 @@ function buildResultFromLocalSpecies(
   const isToxic = entry.safetyLevel === 'TOXIC';
   const isCaution = entry.safetyLevel === 'CAUTION';
 
-  return {
+  const result: WildEdibleResult = {
     name,
     scientific_name: entry.scientificName,
     category: categoryMap[entry.category] || entry.category,
@@ -953,6 +957,30 @@ function buildResultFromLocalSpecies(
     image_credit: entry.imageUrl ? 'Wikimedia/Wikipedia' : null,
     wiki_query: en ? entry.wikiQueryEn : entry.wikiQueryKo,
   };
+
+  // Offline public plants DB entry without edibility/toxicity data: never imply it is edible
+  if (entry.safetyVerified === false) {
+    const unverifiedWarning = en
+      ? 'Edibility not verified in the source data. Do NOT eat until confirmed by an expert.'
+      : '원본 자료에 식용 여부가 없습니다. 전문가 확인 전에는 절대 섭취하지 마세요.';
+    result.recipe = undefined;
+    result.prep_tip = null;
+    result.detailed_info = { ...result.detailed_info, side_effects: unverifiedWarning };
+    result.preparation = {
+      ...result.preparation,
+      summary: unverifiedWarning,
+      boiling_time_seconds: 0,
+      soaking_time_minutes: 0,
+      warnings: unverifiedWarning,
+    };
+  }
+  if (entry.source === 'plantsDb') {
+    result.data_source_detail = 'public_plants_db';
+    result.disclaimer = en
+      ? 'Offline public plant database entry (Korea Forest Service, National Arboretum, GBIF, WFO, etc.). Never consume wild plants or mushrooms without 100% expert verification.'
+      : '오프라인 공공 식물 DB(산림청·국립수목원·GBIF·WFO 등) 정보입니다. 야생 식물·버섯은 100% 확신 및 전문가 확인 없이 절대 섭취하지 마세요.';
+  }
+  return result;
 }
 
 function buildResultFromUserSpecies(
@@ -3737,7 +3765,9 @@ const ResultCardView: React.FC<ResultCardProps> = ({
                 const src = resData.data_source || (isSearchTab ? 'ai_scan' : 'ai_scan');
                 const sourceLabel =
                   src === 'local_db'
-                    ? t(locale, 'sourceLocalDb')
+                    ? resData.data_source_detail === 'public_plants_db'
+                      ? t(locale, 'sourcePlantsDb')
+                      : t(locale, 'sourceLocalDb')
                     : src === 'public_wiki'
                     ? t(locale, 'sourcePublicWiki')
                     : t(locale, 'sourceAiScan');
@@ -7768,6 +7798,8 @@ export default function App() {
     // Offline-first local fallback (Encyclopedia + Search Cache)
     if (isOfflineNow) {
       const offlineHit = findOfflineSearchMatch(trimmedQuery);
+      // Offline public plants DB (basic info even without a safety grade; unknown = CAUTION)
+      const offlinePlant = !offlineHit && !options?.forceAi ? findOfflinePlantMatch(trimmedQuery) : null;
       if (offlineHit) {
         setSearchResult(offlineHit);
         setSearchFromOfflineFallback(true);
@@ -7776,6 +7808,15 @@ export default function App() {
             ? 'Offline: loaded from your saved archive/cache.'
             : '오프라인 상태여서 저장된 도감·캐시 기록에서 불러왔습니다.'
         );
+      } else if (offlinePlant) {
+        const plantResult = validateAndEnforceSafetyGuard(
+          buildResultFromLocalSpecies(offlinePlant, locale),
+          locale
+        ).result;
+        setSearchResult(plantResult);
+        setSearchFromOfflineFallback(true);
+        triggerSafetyHaptic(plantResult.status);
+        showToast(t(locale, 'toastPlantsDbHit'));
       } else {
         recordSystemEvent('오프라인 차단', '오프라인 상태에서 일치하는 로컬 검색 기록이 없어 차단되었습니다.');
         setSearchErrorCode('offline');
@@ -9556,6 +9597,38 @@ export default function App() {
                         isMine: hasNote,
                         queryTerm: locale === 'en' ? s.nameEn || s.scientificName : s.nameKo,
                       });
+                    }
+
+                    // Offline public plants DB (public/plants_db.json) — capped to keep typing smooth
+                    if (searchLocalFilter !== 'mine') {
+                      let publicAdded = 0;
+                      const hasQuery = searchQuery.trim().length > 0;
+                      for (const p of getOfflinePlantEntries()) {
+                        if (publicAdded >= 30) break;
+                        const sci = p.scientificName || '';
+                        const nameKo = p.nameKo || sci;
+                        const k = (sci || nameKo).toLowerCase();
+                        if (!k || seen.has(k)) continue;
+                        const level = p.safetyLevel || 'CAUTION';
+                        if (searchLocalFilter !== 'all' && level !== searchLocalFilter) continue;
+                        if (
+                          hasQuery &&
+                          !matchesSmartKoreanQuery(searchQuery, [nameKo, p.nameEn, sci, ...(p.aliases || [])])
+                        ) {
+                          continue;
+                        }
+                        seen.add(k);
+                        publicAdded += 1;
+                        combined.push({
+                          id: p.id,
+                          nameKo,
+                          nameEn: p.nameEn || sci,
+                          scientificName: sci,
+                          safetyLevel: level,
+                          isMine: false,
+                          queryTerm: locale === 'en' ? sci || nameKo : nameKo,
+                        });
+                      }
                     }
 
                     const matched = combined

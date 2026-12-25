@@ -19,3 +19,9 @@ android/app/build/
 # IDE
 .idea/
 android/.idea/
+
+# Offline plants DB raw downloads (regenerate public/plants_db.json from these)
+scripts/raw/
+scripts/plants_sources.json
+__pycache__/
+*.pyc

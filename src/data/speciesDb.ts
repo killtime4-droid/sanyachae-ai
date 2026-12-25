@@ -7,9 +7,15 @@
  *
  * Prioritized as Stage 1 in the 3-stage hybrid lookup:
  *   1. Local DB -> 2. Free Public Wikipedia REST API -> 3. Gemini API fallback
+ *
+ * Stage 1 also falls back to the offline public plants DB (`public/plants_db.json`,
+ * see `offlinePlantsDb.ts`) when this curated list has no match. The curated list
+ * below always wins, and only public entries with an explicit safety grade join here.
  */
 
-export type SpeciesCategory = '산나물' | '약초' | '버섯' | '독초' | '독버섯';
+import { findOfflinePlantExactMatch, findOfflinePlantMatch } from './offlinePlantsDb.ts';
+
+export type SpeciesCategory = '산나물' | '약초' | '버섯' | '독초' | '독버섯' | '식물';
 export type SpeciesSafetyLevel = 'EDIBLE' | 'CAUTION' | 'TOXIC';
 
 export interface LocalSpeciesEntry {
@@ -35,6 +41,10 @@ export interface LocalSpeciesEntry {
   prepKo?: string;
   prepEn?: string;
   aliases?: string[];
+  /** Where the entry came from. Omitted for the curated built-in list. */
+  source?: 'builtin' | 'plantsDb';
+  /** False when a public DB entry had no edibility/toxicity data (shown as CAUTION). */
+  safetyVerified?: boolean;
 }
 
 export const LOCAL_SPECIES_DB: LocalSpeciesEntry[] = [
@@ -856,7 +866,21 @@ export function findLocalSpeciesMatch(rawQuery: string): LocalSpeciesEntry | nul
     }
   }
 
-  return bestScore >= 60 ? bestEntry : null;
+  if (bestScore >= 100) return bestEntry;
+
+  if (bestScore >= 60) {
+    // A curated substring hit must not shadow a different species the public DB knows exactly
+    // (e.g. "털진달래" contains "달래"). Unverified exact hits return null rather than a wrong species.
+    const exactPublic = findOfflinePlantExactMatch(trimmed);
+    if (exactPublic && compactQuery(exactPublic.nameKo) !== compactQuery(bestEntry?.nameKo || '')) {
+      return exactPublic.safetyVerified === false ? null : exactPublic;
+    }
+    return bestEntry;
+  }
+
+  // Stage 1b: offline public plants DB (only entries whose source stated a safety grade,
+  // so unverified data never drives the safety lock or replaces a richer online lookup)
+  return findOfflinePlantMatch(trimmed, { knownSafetyOnly: true });
 }
 
 export interface LocalToxicCrossMatch {
