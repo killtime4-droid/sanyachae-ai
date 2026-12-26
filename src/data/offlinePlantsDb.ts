@@ -77,6 +77,8 @@ let initPromise: Promise<OfflinePlantsDbStatus> | null = null;
 let exactIndex = new Map<string, PlantsDbEntry>();
 let sciIndex = new Map<string, PlantsDbEntry>();
 let containList: Array<{ key: string; entry: PlantsDbEntry }> = [];
+/** Entries in file order, except that rows sharing a Korean name are grouped with the documented one first */
+let listOrder: PlantsDbEntry[] = [];
 const matchCache = new Map<string, PlantsDbEntry | null>();
 const MATCH_CACHE_LIMIT = 300;
 
@@ -161,6 +163,22 @@ function buildIndexes(db: PlantsDbFile): void {
   const namePriority = (e: PlantsDbEntry): number =>
     (e.safetyLevel === 'TOXIC' ? 4 : 0) + (e.featuresKo ? 2 : 0) + (e.safetyLevel ? 1 : 0);
   const byNamePriority = [...db.entries].sort((a, b) => namePriority(b) - namePriority(a));
+
+  // List order for search lists: keep file order, but put same-name rows together at the
+  // first one's position, toxic / documented row first (e.g. 녹나무 with features before its bare synonym row).
+  const groups = new Map<string, PlantsDbEntry[]>();
+  for (const entry of db.entries) {
+    const key = entry.nameKo ? compactText(entry.nameKo) : `#${entry.id}`;
+    const group = groups.get(key);
+    if (group) group.push(entry);
+    else groups.set(key, [entry]);
+  }
+  listOrder = [];
+  for (const group of groups.values()) {
+    if (group.length > 1) group.sort((a, b) => namePriority(b) - namePriority(a));
+    listOrder.push(...group);
+  }
+
   for (const entry of byNamePriority) {
     for (const name of [entry.nameKo, entry.nameEn]) {
       const key = name ? compactText(name) : '';
@@ -357,6 +375,14 @@ export function subscribeOfflinePlantsDb(fn: (status: OfflinePlantsDbStatus) => 
 
 export function getOfflinePlantEntries(): PlantsDbEntry[] {
   return memoryDb?.entries || [];
+}
+
+/**
+ * Entries for search lists: file order, but rows sharing a Korean name are grouped with the
+ * toxic / documented (distinguishing features, safety grade) row first.
+ */
+export function getOfflinePlantEntriesForList(): PlantsDbEntry[] {
+  return memoryDb ? listOrder : [];
 }
 
 // ------------------------------------------------------------

@@ -107,7 +107,7 @@ import {
   findLocalToxicCrossMatch,
   type LocalSpeciesEntry,
 } from './data/speciesDb.ts';
-import { findOfflinePlantMatch, getOfflinePlantEntries } from './data/offlinePlantsDb.ts';
+import { findOfflinePlantMatch, getOfflinePlantEntriesForList } from './data/offlinePlantsDb.ts';
 import {
   getUserSpeciesDb,
   saveToUserSpeciesDb,
@@ -9608,7 +9608,7 @@ export default function App() {
                     if (searchLocalFilter !== 'mine') {
                       let publicAdded = 0;
                       const hasQuery = searchQuery.trim().length > 0;
-                      for (const p of getOfflinePlantEntries()) {
+                      for (const p of getOfflinePlantEntriesForList()) {
                         if (publicAdded >= 30) break;
                         const sci = p.scientificName || '';
                         const nameKo = p.nameKo || sci;
