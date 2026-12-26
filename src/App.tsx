@@ -107,7 +107,11 @@ import {
   findLocalToxicCrossMatch,
   type LocalSpeciesEntry,
 } from './data/speciesDb.ts';
-import { findOfflinePlantMatch, getOfflinePlantEntriesForList } from './data/offlinePlantsDb.ts';
+import {
+  findOfflinePlantDocumentedMatch,
+  findOfflinePlantMatch,
+  getOfflinePlantEntriesForList,
+} from './data/offlinePlantsDb.ts';
 import {
   getUserSpeciesDb,
   saveToUserSpeciesDb,
@@ -7676,7 +7680,9 @@ export default function App() {
       const matchedOverride = findUserOverrideByQuery(trimmedQuery);
       const localSpecies =
         findLocalSpeciesMatch(trimmedQuery) ||
-        (matchedOverride?.scientificName ? findLocalSpeciesMatch(matchedOverride.scientificName) : null);
+        (matchedOverride?.scientificName ? findLocalSpeciesMatch(matchedOverride.scientificName) : null) ||
+        // Documented public DB species without a safety grade (shown as CAUTION) beat a generic wiki summary
+        findOfflinePlantDocumentedMatch(trimmedQuery);
 
       if (localSpecies) {
         const localResult = validateAndEnforceSafetyGuard(

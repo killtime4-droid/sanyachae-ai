@@ -454,6 +454,18 @@ export function findOfflinePlantExactMatch(query: string): LocalSpeciesEntry | n
   return entry ? toLocalSpeciesEntry(entry) : null;
 }
 
+/**
+ * Exact name hit on an entry that carries curated distinguishing features, even without a
+ * safety grade (shown conservatively as CAUTION). Used only by the text search so a documented
+ * species shows the app's own card instead of a generic encyclopedia summary.
+ * Not for the scan safety lock: unverified grades must never drive that.
+ */
+export function findOfflinePlantDocumentedMatch(query: string): LocalSpeciesEntry | null {
+  if (!memoryDb) return null;
+  const entry = rawMatch(query, true);
+  return entry && (entry.featuresKo || '').trim() ? toLocalSpeciesEntry(entry) : null;
+}
+
 function sourceLabel(entry: PlantsDbEntry): string {
   const names = (entry.sources || [])
     .map((idx) => memoryDb?.sources[idx]?.name)
