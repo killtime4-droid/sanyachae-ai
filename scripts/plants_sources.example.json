@@ -57,6 +57,15 @@
       "curated": true
     },
     {
+      "name": "산야채 AI 버섯 목록",
+      "publisher": "산야채 AI 편집 (공개 문헌 기반, 전문가 검증 권장)",
+      "license": "프로젝트 자체 편집",
+      "url": "",
+      "path": "data/forest_mushrooms_ko.csv",
+      "_주의": "먹는 버섯도 독버섯과 혼동 위험이 커서 '주의 —'(주의 등급)로 적음. 독성 칸이 있으면 독, '약한 독'은 주의",
+      "curated": true
+    },
+    {
       "name": "국립수목원 한반도 관속식물 분포정보",
       "publisher": "산림청 국립수목원",
       "license": "공공데이터포털 (이용허락범위 제한 없음)",
