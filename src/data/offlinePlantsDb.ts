@@ -121,6 +121,13 @@ export function canonicalScientificKey(raw: string): string {
   if (i < tokens.length && /^[a-z][a-z-]+$/.test(tokens[i])) {
     out.push(tokens[i]);
     i += 1;
+  } else if (i + 1 < tokens.length && /^[×xX]$/.test(tokens[i]) && /^[a-z][a-z-]+$/.test(tokens[i + 1])) {
+    // Hybrid: "Quercus × mccormickii" / "Quercus x mccormickii" -> "quercus ×mccormickii"
+    out.push(`×${tokens[i + 1]}`);
+    i += 2;
+  } else if (i < tokens.length && /^×[a-z][a-z-]+$/.test(tokens[i])) {
+    out.push(tokens[i]);
+    i += 1;
   } else {
     return '';
   }
@@ -148,7 +155,13 @@ function buildIndexes(db: PlantsDbFile): void {
 
   // Pass 1: primary names (Korean / English / scientific) always win over aliases,
   // so an alias such as "한대리곰취" on 곰취 never shadows the species named 한대리곰취.
-  for (const entry of db.entries) {
+  // When several entries share a name (synonym rows), a toxic entry wins first, then the
+  // one with curated distinguishing features / a safety grade, so a bare synonym row never
+  // hides the documented species.
+  const namePriority = (e: PlantsDbEntry): number =>
+    (e.safetyLevel === 'TOXIC' ? 4 : 0) + (e.featuresKo ? 2 : 0) + (e.safetyLevel ? 1 : 0);
+  const byNamePriority = [...db.entries].sort((a, b) => namePriority(b) - namePriority(a));
+  for (const entry of byNamePriority) {
     for (const name of [entry.nameKo, entry.nameEn]) {
       const key = name ? compactText(name) : '';
       if (key && !exactIndex.has(key)) exactIndex.set(key, entry);
@@ -163,6 +176,13 @@ function buildIndexes(db: PlantsDbFile): void {
         const bi = binomialKey(full);
         // Species-level entry wins over its own var./subsp. for binomial lookups
         if (!sciIndex.has(bi) || full === bi) sciIndex.set(bi, entry);
+        // Hybrids are also found when the "×" is left out, unless a non-hybrid owns that name
+        if (full.includes('×')) {
+          const plain = full.replace(/×/g, '');
+          if (!sciIndex.has(plain)) sciIndex.set(plain, entry);
+          const plainBi = binomialKey(plain);
+          if (!sciIndex.has(plainBi)) sciIndex.set(plainBi, entry);
+        }
       }
     }
 
